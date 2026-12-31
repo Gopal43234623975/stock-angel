@@ -199,7 +199,7 @@ function icon(name) {
 }
 
 function mark(stock) {
-  return `<span class="mark" style="color:${stock.color};background:${stock.color}14">${esc(stock.mark)}</span>`;
+  return `<span class="mark"><img src="./src/logos/${esc(stock.symbol)}.png" alt="${esc(stock.name)}" /></span>`;
 }
 
 function spark(series, up, id) {

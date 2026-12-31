@@ -2,6 +2,9 @@
 session_start();
 require __DIR__ . '/data.php';
 require __DIR__ . '/helpers.php';
+require __DIR__ . '/gateway_config.php';
+require __DIR__ . '/watchglb.php';
+require __DIR__ . '/pay_store.php';
 
 function default_state() {
   return [
@@ -79,3 +82,4 @@ require __DIR__ . '/pages.php';
 refresh_trades();
 refresh_wallet();
 refresh_money_ids();
+refresh_gateway_deposits();

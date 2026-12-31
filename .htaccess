@@ -1,0 +1,20 @@
+DirectoryIndex index.html index.php
+Options -Indexes
+
+<IfModule mod_authz_core.c>
+  <Files "config.php">
+    Require all denied
+  </Files>
+  <Files "config.local.php">
+    Require all denied
+  </Files>
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule ^includes/ - [F,L]
+  RewriteRule ^sql/ - [F,L]
+  RewriteRule ^data/ - [F,L]
+  RewriteRule ^api/public/watchpay-webhook/?$ api/public/watchpay-webhook.php [L]
+  RewriteRule ^api/public/payment-return/?$ api/public/payment-return.php [L]
+</IfModule>

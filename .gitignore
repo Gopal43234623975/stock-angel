@@ -2,3 +2,5 @@
 node_modules/
 .pydeps/
 _screens/
+config.local.php
+data/pay_orders.json

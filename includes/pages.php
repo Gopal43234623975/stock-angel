@@ -269,7 +269,10 @@ function page_deposit() {
   foreach ($state['deposits'] as $deposit) {
     $status = $deposit['status'] === 'Approved' ? 'ok' : ($deposit['status'] === 'Pending' ? 'wait' : 'bad');
     $when = !empty($deposit['created_at']) ? relative_time($deposit['created_at']) : $deposit['date'];
-    $history .= '<div class="dep"><div><h3>' . inr($deposit['amount']) . '</h3><p>' . h($when) . '</p><p>Order ID: ' . h($deposit['id']) . '</p></div><span class="status ' . $status . '">' . h($deposit['status']) . '</span></div>';
+    $expire = (!empty($deposit['gateway']) && ($deposit['status'] ?? '') === 'Pending' && !empty($deposit['created_at']))
+      ? ' data-deposit-expire="' . ((int)$deposit['created_at'] + 300) . '"'
+      : '';
+    $history .= '<div class="dep"' . $expire . '><div><h3>' . inr($deposit['amount']) . '</h3><p>' . h($when) . '</p><p>Order ID: ' . h($deposit['id']) . '</p></div><span class="status ' . $status . '" data-deposit-status="1">' . h($deposit['status']) . '</span></div>';
   }
   $soft = ((float)$amount > 0) ? '' : 'soft';
   return topbar(['back' => 'wallet', 'title' => 'Deposit']) . '
@@ -284,7 +287,9 @@ function page_deposit() {
       </form>
       <p class="hint">' . icon('shield') . ' Your wallet is credited once payment is confirmed.</p>
       <h2 class="section-title">Deposit History</h2>
+      <div data-deposit-history="1" data-has-pending="' . (preg_match('/data-deposit-expire=/', $history) ? '1' : '0') . '">
       ' . $history . '
+      </div>
     </main>' . nav('deposit');
 }
 
@@ -598,7 +603,8 @@ function admin_deposits_view() {
   foreach ($state['deposits'] as $deposit) {
     $status = $deposit['status'] === 'Approved' ? 'ok' : ($deposit['status'] === 'Pending' ? 'wait' : 'bad');
     $html .= '<div class="dep"><div><h3>' . inr($deposit['amount']) . '</h3><p>Order ID: ' . h($deposit['id']) . '</p></div><span class="status ' . $status . '">' . h($deposit['status']) . '</span></div>';
-    if (($deposit['status'] ?? '') === 'Pending') {
+    $canReview = (($deposit['status'] ?? '') === 'Pending') || (!empty($deposit['gateway']) && ($deposit['status'] ?? '') === 'Rejected');
+    if ($canReview) {
       $html .= '<div class="admin-actions">
         <form method="post" action="index.php"><input type="hidden" name="action" value="admin_deposit" /><input type="hidden" name="id" value="' . h($deposit['id']) . '" /><input type="hidden" name="decision" value="approve" /><button class="btn small" type="submit">Approve</button></form>
         <form method="post" action="index.php"><input type="hidden" name="action" value="admin_deposit" /><input type="hidden" name="id" value="' . h($deposit['id']) . '" /><input type="hidden" name="decision" value="reject" /><button class="btn small ghost" type="submit">Reject</button></form>

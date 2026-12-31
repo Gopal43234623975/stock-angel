@@ -84,20 +84,39 @@ function handle_actions() {
   }
 
   if ($action === 'pay') {
-    $amount = (float)post('depositAmount', '0');
-    if ($amount <= 0) {
-      flash('Enter an amount');
+    $raw = post('depositAmount', '0');
+    if (!preg_match('/^\d+$/', $raw)) {
+      flash('Enter a whole rupee amount');
       redirect('deposit');
     }
-    array_unshift($state['deposits'], [
+    $amount = (int)$raw;
+    if ($amount < 500 || $amount > 100000) {
+      flash('Deposit amount must be between ₹500 and ₹1,00,000');
+      redirect('deposit');
+    }
+    if (!gateway_ready()) {
+      flash('Payment gateway is not configured');
+      redirect('deposit');
+    }
+    $ref = watchglb_new_order_ref();
+    $now = time();
+    pay_store_insert([
+      'mch_order_no' => $ref,
+      'user_phone' => (string)($state['profile']['phone'] ?? ''),
       'amount' => $amount,
-      'date' => 'Just now',
-      'created_at' => time(),
-      'id' => 'sa_' . time() . '_' . random_int(100000, 999999),
-      'status' => 'Pending',
+      'status' => 'pending',
+      'created_at' => $now,
+      'updated_at' => $now,
+      'wallet_credited' => false,
     ]);
-    flash('Payment submitted');
-    redirect('deposit');
+    $checkout = watchglb_create_checkout($amount, $ref);
+    if (empty($checkout['ok'])) {
+      pay_complete_order($ref, false, false);
+      flash($checkout['error'] ?? 'Payment could not be started');
+      redirect('deposit');
+    }
+    header('Location: ' . $checkout['payUrl']);
+    exit;
   }
 
   if ($action === 'withdraw') {
@@ -264,6 +283,17 @@ function handle_actions() {
   if ($action === 'admin_deposit') {
     $id = post('id');
     $decision = post('decision') === 'approve' ? 'Approved' : 'Rejected';
+    $order = pay_store_get($id);
+    if ($order) {
+      if (($order['status'] ?? '') === 'success') {
+        flash('Deposit already approved');
+        redirect('admin', ['view' => 'deposits']);
+      }
+      pay_complete_order($id, $decision === 'Approved', true);
+      refresh_gateway_deposits();
+      flash($decision === 'Approved' ? 'Deposit approved' : 'Deposit rejected');
+      redirect('admin', ['view' => 'deposits']);
+    }
     foreach ($state['deposits'] as &$deposit) {
       if (($deposit['id'] ?? '') !== $id || ($deposit['status'] ?? '') !== 'Pending') continue;
       $deposit['status'] = $decision;

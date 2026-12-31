@@ -1,0 +1,167 @@
+<?php
+
+require_once __DIR__ . '/watchglb.php';
+
+function pay_store_path() {
+  $override = getenv('STOCK_ANGEL_PAY_STORE');
+  if (is_string($override) && $override !== '') return $override;
+  $private = dirname(__DIR__, 2) . '/stock-angel-private';
+  if (!is_dir($private)) @mkdir($private, 0700, true);
+  if (is_dir($private) && is_writable($private)) {
+    return $private . '/pay_orders.json';
+  }
+  $dir = dirname(__DIR__) . '/data';
+  if (!is_dir($dir)) mkdir($dir, 0775, true);
+  return $dir . '/pay_orders.json';
+}
+
+function pay_store_with_lock($callback) {
+  $path = pay_store_path();
+  $fp = fopen($path, 'c+');
+  if (!$fp) return null;
+  flock($fp, LOCK_EX);
+  $raw = stream_get_contents($fp);
+  $data = json_decode($raw ?: '[]', true);
+  if (!is_array($data)) $data = [];
+  $result = $callback($data);
+  rewind($fp);
+  ftruncate($fp, 0);
+  fwrite($fp, json_encode($data, JSON_PRETTY_PRINT));
+  fflush($fp);
+  flock($fp, LOCK_UN);
+  fclose($fp);
+  return $result;
+}
+
+function pay_store_all() {
+  $path = pay_store_path();
+  if (!is_file($path)) return [];
+  $data = json_decode((string)file_get_contents($path), true);
+  return is_array($data) ? $data : [];
+}
+
+function pay_order_expired($order, $now = null) {
+  $now = $now ?? time();
+  return ($now - (int)($order['created_at'] ?? 0)) >= 300;
+}
+
+function pay_order_display_status($order) {
+  $status = (string)($order['status'] ?? 'pending');
+  if ($status === 'success') return 'Approved';
+  if ($status === 'failed') return 'Rejected';
+  if (pay_order_expired($order)) return 'Rejected';
+  return 'Pending';
+}
+
+function pay_store_insert($order) {
+  return pay_store_with_lock(function (&$data) use ($order) {
+    $data[$order['mch_order_no']] = $order;
+    return $order;
+  });
+}
+
+function pay_store_get($ref) {
+  $all = pay_store_all();
+  return $all[$ref] ?? null;
+}
+
+function pay_store_update($ref, $mutator) {
+  return pay_store_with_lock(function (&$data) use ($ref, $mutator) {
+    if (!isset($data[$ref]) || !is_array($data[$ref])) return null;
+    $data[$ref] = $mutator($data[$ref]);
+    return $data[$ref];
+  });
+}
+
+function pay_complete_order($ref, $success, $adminOverride = false) {
+  return pay_store_with_lock(function (&$data) use ($ref, $success, $adminOverride) {
+    if (!isset($data[$ref]) || !is_array($data[$ref])) return ['ok' => false, 'reason' => 'missing'];
+    $order = $data[$ref];
+    if (($order['status'] ?? '') === 'success') {
+      return ['ok' => true, 'reason' => 'already', 'order' => $order];
+    }
+    $late = pay_order_expired($order);
+    if ($success && $late && !$adminOverride) {
+      $order['status'] = 'failed';
+      $order['updated_at'] = time();
+      $order['late'] = true;
+      $data[$ref] = $order;
+      return ['ok' => true, 'reason' => 'late', 'order' => $order];
+    }
+    if ($success) {
+      $order['status'] = 'success';
+      $order['updated_at'] = time();
+      $order['admin_override'] = $adminOverride ? true : !empty($order['admin_override']);
+      $data[$ref] = $order;
+      return ['ok' => true, 'reason' => 'credited', 'order' => $order];
+    }
+    $order['status'] = 'failed';
+    $order['updated_at'] = time();
+    $data[$ref] = $order;
+    return ['ok' => true, 'reason' => 'failed', 'order' => $order];
+  });
+}
+
+function refresh_gateway_deposits() {
+  $state = &app_state();
+  if (empty($state['authed'])) return;
+  $phone = (string)($state['profile']['phone'] ?? '');
+  $orders = pay_store_all();
+  $changed = false;
+  foreach ($orders as $ref => $order) {
+    if (!is_array($order)) continue;
+    if (($order['status'] ?? '') === 'pending' && pay_order_expired($order)) {
+      pay_complete_order($ref, false, false);
+      $changed = true;
+    }
+  }
+  if ($changed) $orders = pay_store_all();
+
+  $byId = [];
+  foreach ($state['deposits'] as $deposit) {
+    $id = (string)($deposit['id'] ?? '');
+    if (!empty($deposit['gateway']) || str_starts_with($id, 'bm_')) continue;
+    $byId[$id] = $deposit;
+  }
+  foreach ($orders as $ref => $order) {
+    if (!is_array($order) || (string)($order['user_phone'] ?? '') !== $phone) continue;
+    $display = pay_order_display_status($order);
+    $row = [
+      'amount' => (int)$order['amount'],
+      'date' => !empty($order['created_at']) ? relative_time($order['created_at']) : 'Just now',
+      'created_at' => (int)($order['created_at'] ?? time()),
+      'id' => $ref,
+      'status' => $display,
+      'gateway' => true,
+    ];
+    $byId[$ref] = $row;
+    if (($order['status'] ?? '') === 'success' && empty($order['wallet_credited'])) {
+      $already = false;
+      foreach ($state['wallet'] as $item) {
+        if (($item['ref'] ?? '') === $ref) $already = true;
+      }
+      if (!$already) {
+        $state['balance'] += (int)$order['amount'];
+        array_unshift($state['wallet'], [
+          'type' => 'deposit',
+          'title' => 'UPI deposit',
+          'meta' => 'Deposit · Just now',
+          'created_at' => time(),
+          'amount' => (int)$order['amount'],
+          'ref' => $ref,
+        ]);
+      }
+      pay_store_update($ref, function ($current) {
+        $current['wallet_credited'] = true;
+        $current['updated_at'] = time();
+        return $current;
+      });
+    }
+  }
+
+  $merged = array_values($byId);
+  usort($merged, function ($a, $b) {
+    return ((int)($b['created_at'] ?? 0)) <=> ((int)($a['created_at'] ?? 0));
+  });
+  $state['deposits'] = $merged;
+}

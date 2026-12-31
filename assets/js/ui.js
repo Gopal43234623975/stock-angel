@@ -328,6 +328,35 @@ function startWalletAgo() {
 
 startWalletAgo();
 
+function startDepositWatch() {
+  const box = document.querySelector("[data-deposit-history='1']");
+  if (!box) return;
+  const tick = () => {
+    const now = Date.now() / 1000;
+    let expired = false;
+    box.querySelectorAll("[data-deposit-expire]").forEach((row) => {
+      const deadline = Number(row.dataset.depositExpire) || 0;
+      if (!deadline || now < deadline) return;
+      const status = row.querySelector("[data-deposit-status='1']");
+      if (status) {
+        status.textContent = "Rejected";
+        status.classList.remove("wait", "ok");
+        status.classList.add("bad");
+      }
+      row.removeAttribute("data-deposit-expire");
+      expired = true;
+    });
+    if (expired) location.reload();
+  };
+  tick();
+  setInterval(tick, 1000);
+  if (box.dataset.hasPending === "1") {
+    setInterval(() => location.reload(), 8000);
+  }
+}
+
+startDepositWatch();
+
 function playClickSound() {
   if (document.body.dataset.sounds !== "1") return;
   const AudioCtx = window.AudioContext || window.webkitAudioContext;

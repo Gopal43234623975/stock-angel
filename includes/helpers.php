@@ -336,7 +336,7 @@ function menu_item($page, $ic, $title, $sub, $extra = '') {
 function legal_list($items) {
   $html = '<ol class="legal">';
   foreach ($items as $i => $item) {
-    $html .= '<li><b>' . ($i + 1) . '.</b>' . h($item) . '</li>';
+    $html .= '<li><b>' . ($i + 1) . '.</b><span>' . h($item) . '</span></li>';
   }
   return $html . '</ol>';
 }

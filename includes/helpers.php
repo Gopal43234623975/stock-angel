@@ -128,7 +128,8 @@ function sector_icon($id) {
 }
 
 function mark($stock) {
-  return '<span class="mark"><img src="src/logos/' . h($stock['symbol']) . '.png" alt="' . h($stock['name']) . '" /></span>';
+  $file = $stock['logo'] ?? $stock['symbol'];
+  return '<span class="mark"><img src="src/logos/' . h($file) . '.png" alt="' . h($stock['name']) . '" /></span>';
 }
 
 function spark($series, $up, $id, $light = false) {
@@ -328,4 +329,43 @@ function filtered_stocks($q, $sector) {
     if ($sectorOk && $textOk) $out[] = $stock;
   }
   return $out;
+}
+
+function duration_seconds($trade) {
+  if (!empty($trade['duration_sec'])) return (int)$trade['duration_sec'];
+  $name = strtolower((string)($trade['duration'] ?? ''));
+  if (str_contains($name, '24')) return 86400;
+  if (str_contains($name, '12')) return 43200;
+  if (str_contains($name, '6')) return 21600;
+  return 3600;
+}
+
+function format_trade_left($seconds) {
+  $left = max(0, (int)$seconds);
+  $h = intdiv($left, 3600);
+  $m = intdiv($left % 3600, 60);
+  $s = $left % 60;
+  if ($h > 0) return $h . 'h ' . $m . 'm ' . str_pad((string)$s, 2, '0', STR_PAD_LEFT) . 's';
+  return $m . 'm ' . str_pad((string)$s, 2, '0', STR_PAD_LEFT) . 's';
+}
+
+function refresh_trades() {
+  $state = &app_state();
+  $now = time();
+  foreach ($state['running'] as &$trade) {
+    if (empty($trade['id'])) $trade['id'] = 't' . substr(sha1(($trade['symbol'] ?? '') . '|' . ($trade['amount'] ?? '') . '|' . ($trade['returns_on'] ?? '')), 0, 10);
+    $seconds = duration_seconds($trade);
+    if (empty($trade['ends_at'])) {
+      $trade['started_at'] = $now;
+      $trade['ends_at'] = $now + $seconds;
+      $trade['duration_sec'] = $seconds;
+    }
+    $left = (int)$trade['ends_at'] - $now;
+    $total = max(1, (int)($trade['duration_sec'] ?? $seconds));
+    $trade['ready'] = $left <= 0;
+    $trade['left'] = $trade['ready'] ? 'Ready to claim' : format_trade_left($left);
+    $trade['progress'] = $trade['ready'] ? 1 : max(0.02, min(0.98, 1 - ($left / $total)));
+    $trade['returns_on'] = date('d M Y \a\t h:i A', (int)$trade['ends_at']);
+  }
+  unset($trade);
 }

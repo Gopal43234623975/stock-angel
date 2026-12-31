@@ -147,16 +147,24 @@ function handle_actions() {
       redirect('stocks', ['buy' => $symbol, 'amount' => $amount, 'dur' => $dur['id']]);
     }
     $profit = round($amount * $dur['rate']);
+    $seconds = duration_seconds(['duration' => $dur['name'], 'rate' => $dur['rate']]);
+    $started = time();
+    $ends = $started + $seconds;
     $trade = [
+      'id' => 't' . bin2hex(random_bytes(4)),
       'symbol' => $stock['symbol'],
       'duration' => $dur['name'],
       'rate' => $dur['rate'],
       'amount' => $amount,
       'profit' => $profit,
       'receive' => $amount + $profit,
-      'left' => $dur['id'] === '1h' ? '59m 55s' : $dur['label'],
-      'progress' => 0.05,
-      'returns_on' => 'Today',
+      'started_at' => $started,
+      'ends_at' => $ends,
+      'duration_sec' => $seconds,
+      'left' => format_trade_left($seconds),
+      'progress' => 0.02,
+      'returns_on' => date('d M Y \a\t h:i A', $ends),
+      'ready' => false,
     ];
     $state['balance'] -= $amount;
     $state['invested'] += $amount;
@@ -169,6 +177,34 @@ function handle_actions() {
       'amount' => -$amount,
     ]);
     redirect('trades', ['success' => '1']);
+  }
+
+  if ($action === 'claim_trade') {
+    refresh_trades();
+    $id = post('trade_id');
+    $found = null;
+    $keep = [];
+    foreach ($state['running'] as $trade) {
+      if ($found === null && ($trade['id'] ?? '') === $id) $found = $trade;
+      else $keep[] = $trade;
+    }
+    if (!$found || empty($found['ready'])) {
+      flash('This trade is still running');
+      redirect('trades');
+    }
+    $found['credited'] = date('d M Y, h:i A');
+    $state['running'] = $keep;
+    array_unshift($state['completed'], $found);
+    $state['balance'] += (float)$found['receive'];
+    $state['invested'] = max(0, (float)$state['invested'] - (float)$found['amount']);
+    $state['returns'] = (float)$state['returns'] + (float)$found['profit'];
+    array_unshift($state['wallet'], [
+      'type' => 'claim',
+      'title' => 'Settlement: ' . $found['symbol'],
+      'meta' => 'Trade Claim · Just now',
+      'amount' => (float)$found['receive'],
+    ]);
+    redirect('trades', ['tab' => 'completed', 'profit' => $found['symbol'], 'amount' => $found['amount'], 'id' => $found['id']]);
   }
 
   if ($action === 'submit_ticket') {

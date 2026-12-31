@@ -50,6 +50,8 @@ $RAW_STOCKS = [
   ['symbol' => 'DLF', 'name' => 'DLF', 'sector' => 'Real Estate', 'price' => 842.15, 'change' => 1.21, 'color' => '#15803d', 'mark' => 'DLF', 'about' => 'Developer of homes, offices and retail spaces.', 'promoter' => 'Singh family', 'office' => 'Gurugram, Haryana, India'],
 ];
 
+$RAW_STOCKS = array_merge($RAW_STOCKS, require __DIR__ . '/stocks_more.php');
+
 $STOCKS = [];
 foreach ($RAW_STOCKS as $i => $stock) {
   $STOCKS[] = with_series($stock, $i);

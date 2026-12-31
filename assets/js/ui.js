@@ -225,6 +225,7 @@ function startStockSparks() {
       el,
       base: Number(el.dataset.base) || 0,
       up: el.dataset.up === "1",
+      change: Number(el.dataset.change) || 0,
       series,
       min: low - pad,
       max: high + pad,
@@ -233,7 +234,13 @@ function startStockSparks() {
 
   function paint(item) {
     const chart = item.el.querySelector("[data-spark-chart='1']");
+    const pct = item.el.querySelector("[data-spark-pct='1']");
     if (chart && item.series.length) drawTrendChart(chart, item.series, item.up ? "light-up" : "light-down", item);
+    if (pct) {
+      pct.textContent = pctLive(item.change);
+      pct.classList.toggle("up", item.up);
+      pct.classList.toggle("down", !item.up);
+    }
   }
 
   state.forEach(paint);
@@ -242,12 +249,52 @@ function startStockSparks() {
       const lastIndex = item.series.length - 1;
       const last = item.series[lastIndex] || item.base;
       item.series[lastIndex] = clamp(last + ((Math.random() - 0.5) * item.base * 0.00055), item.min, item.max);
+      item.change = clamp(item.change + ((Math.random() - 0.5) * 0.14), -2.4, 2.9);
+      if (Math.abs(item.change) < 0.12) item.change = item.change < 0 ? -0.18 : 0.18;
+      item.up = item.change >= 0;
       paint(item);
     });
   }, 1400);
 }
 
 startStockSparks();
+
+function formatTradeLeft(seconds) {
+  const left = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(left / 3600);
+  const m = Math.floor((left % 3600) / 60);
+  const s = left % 60;
+  if (h > 0) return `${h}h ${m}m ${String(s).padStart(2, "0")}s`;
+  return `${m}m ${String(s).padStart(2, "0")}s`;
+}
+
+function startTradeTimers() {
+  const cards = [...document.querySelectorAll("[data-trade-end]")];
+  if (!cards.length) return;
+  const tick = () => {
+    const now = Date.now() / 1000;
+    let reload = false;
+    cards.forEach((card) => {
+      const end = Number(card.dataset.tradeEnd) || 0;
+      const start = Number(card.dataset.tradeStart) || (end - 3600);
+      const left = end - now;
+      const total = Math.max(end - start, 1);
+      const label = card.querySelector("[data-trade-left='1']");
+      const bar = card.querySelector("[data-trade-bar='1']");
+      if (left <= 0) {
+        reload = true;
+        return;
+      }
+      if (label) label.textContent = formatTradeLeft(left);
+      if (bar) bar.style.width = `${Math.max(2, Math.min(98, (1 - left / total) * 100))}%`;
+    });
+    if (reload) location.reload();
+  };
+  tick();
+  setInterval(tick, 1000);
+}
+
+startTradeTimers();
 
 const closeCount = document.getElementById("close-count");
 if (closeCount) {

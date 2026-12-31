@@ -75,3 +75,5 @@ function getv($key, $fallback = '') {
 
 require __DIR__ . '/actions.php';
 require __DIR__ . '/pages.php';
+
+refresh_trades();

@@ -3,8 +3,8 @@
 function stock_card($stock) {
   $up = $stock['change'] >= 0;
   $series = implode(',', array_map(function ($n) { return number_format((float)$n, 4, '.', ''); }, $stock['series']));
-  return '<article class="scard" data-spark-live="1" data-base="' . h($stock['price']) . '" data-up="' . ($up ? '1' : '0') . '" data-series="' . h($series) . '">
-    <div class="scard-top">' . mark($stock) . '<span class="pill ' . ($up ? 'up' : 'down') . '">' . pct($stock['change']) . '</span></div>
+  return '<article class="scard" data-spark-live="1" data-base="' . h($stock['price']) . '" data-up="' . ($up ? '1' : '0') . '" data-change="' . h($stock['change']) . '" data-series="' . h($series) . '">
+    <div class="scard-top">' . mark($stock) . '<span class="pill ' . ($up ? 'up' : 'down') . '" data-spark-pct="1">' . pct($stock['change']) . '</span></div>
     <div class="scard-body">
       <h3>' . h($stock['name']) . '</h3>
       <p class="sym">' . h($stock['symbol']) . '</p>
@@ -20,23 +20,27 @@ function stock_card($stock) {
 
 function trade_card($trade, $kind) {
   $stock = stock_by_symbol($trade['symbol']);
+  if (!$stock) return '';
   $running = $kind === 'running';
-  $open = $running ? '' : ' data-profit="' . h(url('trades', ['tab' => 'completed', 'profit' => $trade['symbol'], 'amount' => $trade['amount']])) . '"';
+  $ready = $running && !empty($trade['ready']);
+  $open = $running ? '' : ' data-profit="' . h(url('trades', ['tab' => 'completed', 'profit' => $trade['symbol'], 'amount' => $trade['amount'], 'id' => $trade['id'] ?? ''])) . '"';
+  $timer = $running && !$ready ? ' data-trade-end="' . h($trade['ends_at'] ?? '') . '" data-trade-start="' . h($trade['started_at'] ?? '') . '"' : '';
   $foot = $running
-    ? '<div class="trade-foot"><span>' . icon('clock') . ' Time left</span><b class="green" style="color:var(--blue)">' . h($trade['left']) . '</b></div>
-       <div class="bar"><i style="width:' . round($trade['progress'] * 100) . '%"></i></div>
+    ? '<div class="trade-foot"><span>' . icon('clock') . ' Time left</span><b class="green" style="color:var(--blue)" data-trade-left="1">' . h($trade['left']) . '</b></div>
+       <div class="bar"><i data-trade-bar="1" style="width:' . round(($trade['progress'] ?? 0) * 100) . '%"></i></div>
        <div class="trade-foot"><span>' . icon('clock') . ' Returns on<br><b>' . h($trade['returns_on']) . '</b></span><span class="pill up">+' . inr($trade['profit']) . '</span></div>'
-    : '<div class="trade-foot"><span class="green">' . icon('check') . ' Successfully received</span><span>in 1 hour</span></div>
+      . ($ready ? '<form method="post" action="index.php"><input type="hidden" name="action" value="claim_trade" /><input type="hidden" name="trade_id" value="' . h($trade['id'] ?? '') . '" /><button class="claim-btn" type="submit">Claim</button></form>' : '')
+    : '<div class="trade-foot"><span class="green">' . icon('check') . ' Successfully received</span><span>in ' . h($trade['duration']) . '</span></div>
        <div class="bar done"><i></i></div>
        <div class="trade-foot"><span>Credited on<br><b>' . h($trade['credited']) . '</b></span><span class="pill up">+' . inr($trade['profit']) . '</span></div>';
-  return '<article class="trade"' . $open . '>
+  return '<article class="trade"' . $open . $timer . '>
     <div class="trade-head">
       ' . mark($stock) . '
       <div>
         <h3>' . h($stock['name']) . '</h3>
         <p>' . h($stock['symbol']) . ' · ' . h($trade['duration']) . ' · +' . round($trade['rate'] * 100) . '%</p>
       </div>
-      <span class="pill up">' . ($running ? 'Running' : 'Completed') . '</span>
+      <span class="pill up">' . ($ready ? 'Ready' : ($running ? 'Running' : 'Completed')) . '</span>
     </div>
     <div class="flow">
       <div><span>Invested</span><b>' . inr($trade['amount']) . '</b></div>
@@ -176,7 +180,9 @@ function page_stocks() {
   $sector = getv('sector', 'all') ?: 'all';
   $list = filtered_stocks($q, $sector);
   $chips = '<a class="chip ' . ($sector === 'all' ? 'on' : '') . '" href="' . h(url('stocks', ['q' => $q])) . '">All Stocks</a>';
-  foreach ($SECTORS as $item) {
+  $chipSectors = $SECTORS;
+  $chipSectors[] = ['id' => 'Consumer', 'name' => 'Consumer'];
+  foreach ($chipSectors as $item) {
     $label = $item['id'] === 'Information Technology' ? 'Information Technology' : $item['name'];
     $chips .= '<a class="chip ' . ($sector === $item['id'] ? 'on' : '') . '" href="' . h(url('stocks', ['sector' => $item['id'], 'q' => $q])) . '">' . h($label) . '</a>';
   }
@@ -730,8 +736,10 @@ function modal_success() {
 function modal_profit($symbol, $amount) {
   $state = app_state();
   $trade = null;
+  $id = getv('id');
   foreach ($state['completed'] as $item) {
-    if ($item['symbol'] === $symbol && (string)$item['amount'] === (string)$amount) $trade = $item;
+    if ($id !== '' && ($item['id'] ?? '') === $id) $trade = $item;
+    if (!$trade && $item['symbol'] === $symbol && (string)$item['amount'] === (string)$amount) $trade = $item;
   }
   if (!$trade) $trade = $state['completed'][0] ?? null;
   if (!$trade) return '';

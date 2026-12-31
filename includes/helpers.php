@@ -73,6 +73,7 @@ function icon($name) {
     'phone' => '<rect x="8" y="3" width="8" height="18" rx="2"/>',
     'lock' => '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V8a4 4 0 0 1 8 0v2"/>',
     'key' => '<circle cx="8" cy="12" r="3"/><path d="M11 12h9l-2 2m0-4 2 2"/>',
+    'pencil' => '<path d="M4 20h4.2L19.4 8.8a1.8 1.8 0 0 0 0-2.5L17.7 4.6a1.8 1.8 0 0 0-2.5 0L4 15.8V20z"/><path d="m13.8 6.2 4 4"/>',
     'bank' => '<path d="M4 10h16M6 10v8M10 10v8M14 10v8M18 10v8M3 18h18M12 4 4 8h16z"/>',
     'wifi' => '<path d="M5 10a10 10 0 0 1 14 0M8 13a6 6 0 0 1 8 0"/><circle cx="12" cy="17" r="1"/>',
     'house' => '<path d="M4 11 12 4l8 7v9H4z"/>',
@@ -245,7 +246,6 @@ function watermark() {
 
 function topbar($opts = []) {
   $actions = (($opts['actions'] ?? true) === false) ? '' : '<div class="icon-row">
-    <a class="icon-btn" href="' . h(url('download')) . '" aria-label="Download">' . icon('download') . '</a>
     <a class="icon-btn" href="' . h(url('notifications')) . '" aria-label="Notifications">' . icon('bell') . '<span class="badge">3</span></a>
     <a class="icon-btn" href="' . h(url('settings')) . '" aria-label="Settings">' . icon('gear') . '</a>
   </div>';
@@ -364,8 +364,70 @@ function refresh_trades() {
     $total = max(1, (int)($trade['duration_sec'] ?? $seconds));
     $trade['ready'] = $left <= 0;
     $trade['left'] = $trade['ready'] ? 'Ready to claim' : format_trade_left($left);
-    $trade['progress'] = $trade['ready'] ? 1 : max(0.02, min(0.98, 1 - ($left / $total)));
+    $trade['progress'] = $trade['ready'] ? 0 : max(0, min(1, $left / $total));
     $trade['returns_on'] = date('d M Y \a\t h:i A', (int)$trade['ends_at']);
   }
   unset($trade);
+}
+
+function relative_time($ts) {
+  $diff = max(0, time() - (int)$ts);
+  if ($diff < 45) return 'Just now';
+  if ($diff < 3600) {
+    $mins = max(1, intdiv($diff, 60));
+    return $mins . ' min ago';
+  }
+  if ($diff < 86400) {
+    $hours = max(1, intdiv($diff, 3600));
+    return $hours . ($hours === 1 ? ' hour ago' : ' hours ago');
+  }
+  $days = intdiv($diff, 86400);
+  if ($days < 7) return $days . ($days === 1 ? ' day ago' : ' days ago');
+  return date('d M Y \a\t h:i A', (int)$ts);
+}
+
+function wallet_meta_prefix($row) {
+  $meta = (string)($row['meta'] ?? '');
+  if (str_contains($meta, ' · ')) return explode(' · ', $meta, 2)[0];
+  $type = $row['type'] ?? '';
+  if ($type === 'purchase') return 'Trade Purchase';
+  if ($type === 'claim') return 'Trade Claim';
+  if ($type === 'withdrawal') return 'Withdrawal';
+  if ($type === 'deposit') return 'Deposit';
+  return $meta;
+}
+
+function wallet_meta_text($row) {
+  if (!empty($row['created_at'])) {
+    return wallet_meta_prefix($row) . ' · ' . relative_time($row['created_at']);
+  }
+  return (string)($row['meta'] ?? '');
+}
+
+function refresh_wallet() {
+  $state = &app_state();
+  foreach ($state['wallet'] as &$row) {
+    if (empty($row['created_at']) && str_contains((string)($row['meta'] ?? ''), 'Just now')) {
+      $matched = 0;
+      if (($row['type'] ?? '') === 'purchase') {
+        foreach (array_merge($state['running'], $state['completed']) as $trade) {
+          if (!empty($trade['started_at']) && str_contains((string)($row['title'] ?? ''), (string)($trade['symbol'] ?? ''))) {
+            $matched = (int)$trade['started_at'];
+            break;
+          }
+        }
+      }
+      $row['created_at'] = $matched ?: time();
+    }
+    if (!empty($row['created_at'])) $row['meta'] = wallet_meta_text($row);
+  }
+  unset($row);
+}
+
+function refresh_money_ids() {
+  $state = &app_state();
+  foreach ($state['withdrawals'] as $i => &$row) {
+    if (empty($row['id'])) $row['id'] = 'wd_' . $i . '_' . substr(sha1(($row['title'] ?? '') . '|' . ($row['date'] ?? '') . '|' . ($row['amount'] ?? '')), 0, 8);
+  }
+  unset($row);
 }

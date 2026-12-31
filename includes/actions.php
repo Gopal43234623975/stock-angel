@@ -92,7 +92,8 @@ function handle_actions() {
     array_unshift($state['deposits'], [
       'amount' => $amount,
       'date' => 'Just now',
-      'id' => 'sa_' . time(),
+      'created_at' => time(),
+      'id' => 'sa_' . time() . '_' . random_int(100000, 999999),
       'status' => 'Pending',
     ]);
     flash('Payment submitted');
@@ -110,19 +111,53 @@ function handle_actions() {
       flash('Insufficient balance');
       redirect('withdraw', ['tab' => $tab]);
     }
+    if ($tab === 'bank') {
+      $holder = post('wdHolder');
+      $bankName = post('wdBank');
+      $account = post('wdAccount');
+      $confirm = post('wdConfirm');
+      $ifsc = strtoupper(post('wdIfsc'));
+      if ($holder === '' || $bankName === '' || $account === '' || $confirm === '' || $ifsc === '') {
+        flash('Enter bank details');
+        redirect('withdraw', ['tab' => $tab]);
+      }
+      if ($account !== $confirm) {
+        flash('Account numbers do not match');
+        redirect('withdraw', ['tab' => $tab]);
+      }
+      $state['payout']['holder'] = $holder;
+      $state['payout']['bank'] = $bankName;
+      $state['payout']['account'] = $account;
+      $state['payout']['confirm'] = $confirm;
+      $state['payout']['ifsc'] = $ifsc;
+      $tail = substr($account, -4);
+      $title = 'Withdrawal to ' . $bankName . ' ****' . $tail;
+    } else {
+      $upi = post('wdUpi');
+      if ($upi === '' || !str_contains($upi, '@')) {
+        flash('Enter a valid UPI ID');
+        redirect('withdraw', ['tab' => $tab]);
+      }
+      $state['payout']['upi'] = $upi;
+      $masked = strlen($upi) > 4 ? substr($upi, 0, 2) . '***' . strstr($upi, '@') : $upi;
+      $title = 'Withdrawal to UPI · ' . $masked;
+    }
+    $now = time();
     $state['balance'] -= $amount;
-    $title = $tab === 'bank' ? 'Withdrawal to bank' : 'Withdrawal to UPI · ' . (post('wdUpi') ?: 'UPI');
     array_unshift($state['withdrawals'], [
+      'id' => 'wd_' . $now . '_' . random_int(1000, 9999),
       'method' => $tab,
       'title' => $title,
       'date' => 'Just now',
+      'created_at' => $now,
       'amount' => $amount,
-      'status' => 'Successful',
+      'status' => 'Pending',
     ]);
     array_unshift($state['wallet'], [
       'type' => 'withdrawal',
       'title' => $title,
       'meta' => 'Withdrawal · Just now',
+      'created_at' => $now,
       'amount' => -$amount,
     ]);
     flash('Withdrawal submitted');
@@ -162,7 +197,7 @@ function handle_actions() {
       'ends_at' => $ends,
       'duration_sec' => $seconds,
       'left' => format_trade_left($seconds),
-      'progress' => 0.02,
+      'progress' => 1,
       'returns_on' => date('d M Y \a\t h:i A', $ends),
       'ready' => false,
     ];
@@ -174,6 +209,7 @@ function handle_actions() {
       'type' => 'purchase',
       'title' => 'Purchase: ' . $stock['symbol'] . ' (' . $dur['label'] . ')',
       'meta' => 'Trade Purchase · Just now',
+      'created_at' => $started,
       'amount' => -$amount,
     ]);
     redirect('trades', ['success' => '1']);
@@ -202,6 +238,7 @@ function handle_actions() {
       'type' => 'claim',
       'title' => 'Settlement: ' . $found['symbol'],
       'meta' => 'Trade Claim · Just now',
+      'created_at' => time(),
       'amount' => (float)$found['receive'],
     ]);
     redirect('trades', ['tab' => 'completed', 'profit' => $found['symbol'], 'amount' => $found['amount'], 'id' => $found['id']]);
@@ -222,6 +259,43 @@ function handle_actions() {
   if ($action === 'admin_fund') {
     flash('Funds added');
     redirect('admin', ['view' => 'funds']);
+  }
+
+  if ($action === 'admin_deposit') {
+    $id = post('id');
+    $decision = post('decision') === 'approve' ? 'Approved' : 'Rejected';
+    foreach ($state['deposits'] as &$deposit) {
+      if (($deposit['id'] ?? '') !== $id || ($deposit['status'] ?? '') !== 'Pending') continue;
+      $deposit['status'] = $decision;
+      if ($decision === 'Approved') {
+        $state['balance'] += (float)$deposit['amount'];
+        array_unshift($state['wallet'], [
+          'type' => 'deposit',
+          'title' => 'UPI deposit',
+          'meta' => 'Deposit · Just now',
+          'created_at' => time(),
+          'amount' => (float)$deposit['amount'],
+        ]);
+      }
+      break;
+    }
+    unset($deposit);
+    flash($decision === 'Approved' ? 'Deposit approved' : 'Deposit rejected');
+    redirect('admin', ['view' => 'deposits']);
+  }
+
+  if ($action === 'admin_withdraw') {
+    $id = post('id');
+    $decision = post('decision') === 'approve' ? 'Successful' : 'Rejected';
+    foreach ($state['withdrawals'] as &$row) {
+      if (($row['id'] ?? '') !== $id || ($row['status'] ?? '') !== 'Pending') continue;
+      $row['status'] = $decision;
+      if ($decision === 'Rejected') $state['balance'] += (float)$row['amount'];
+      break;
+    }
+    unset($row);
+    flash($decision === 'Successful' ? 'Withdrawal approved' : 'Withdrawal rejected');
+    redirect('admin', ['view' => 'withdrawals']);
   }
 
   if ($action === 'telegram') {

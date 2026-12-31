@@ -286,7 +286,7 @@ function startTradeTimers() {
         return;
       }
       if (label) label.textContent = formatTradeLeft(left);
-      if (bar) bar.style.width = `${Math.max(2, Math.min(98, (1 - left / total) * 100))}%`;
+      if (bar) bar.style.width = `${Math.max(0, Math.min(100, (left / total) * 100))}%`;
     });
     if (reload) location.reload();
   };
@@ -295,6 +295,64 @@ function startTradeTimers() {
 }
 
 startTradeTimers();
+
+function formatAgo(seconds) {
+  const diff = Math.max(0, Math.floor(seconds));
+  if (diff < 45) return "Just now";
+  if (diff < 3600) return `${Math.max(1, Math.floor(diff / 60))} min ago`;
+  if (diff < 86400) {
+    const hours = Math.max(1, Math.floor(diff / 3600));
+    return `${hours} ${hours === 1 ? "hour" : "hours"} ago`;
+  }
+  const days = Math.floor(diff / 86400);
+  if (days < 7) return `${days} ${days === 1 ? "day" : "days"} ago`;
+  return "";
+}
+
+function startWalletAgo() {
+  const nodes = [...document.querySelectorAll("[data-ago]")];
+  if (!nodes.length) return;
+  const tick = () => {
+    const now = Date.now() / 1000;
+    nodes.forEach((el) => {
+      const ts = Number(el.dataset.ago) || 0;
+      const prefix = el.dataset.agoPrefix || "";
+      const label = formatAgo(now - ts);
+      if (!label) return;
+      el.textContent = prefix ? `${prefix} · ${label}` : label;
+    });
+  };
+  tick();
+  setInterval(tick, 10000);
+}
+
+startWalletAgo();
+
+function playClickSound() {
+  if (document.body.dataset.sounds !== "1") return;
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+  if (!playClickSound.ctx) playClickSound.ctx = new AudioCtx();
+  const ctx = playClickSound.ctx;
+  if (ctx.state === "suspended") ctx.resume();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "triangle";
+  osc.frequency.setValueAtTime(980, ctx.currentTime);
+  gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.07, ctx.currentTime + 0.006);
+  gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.07);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start();
+  osc.stop(ctx.currentTime + 0.08);
+}
+
+document.addEventListener("click", (event) => {
+  const target = event.target.closest("a, button, .chip, [data-banner-dot]");
+  if (!target) return;
+  playClickSound();
+}, true);
 
 const closeCount = document.getElementById("close-count");
 if (closeCount) {

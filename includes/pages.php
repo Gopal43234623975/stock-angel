@@ -234,7 +234,9 @@ function page_wallet() {
   $rows = '';
   foreach ($state['wallet'] as $row) {
     if ($tab !== 'all' && $row['type'] !== $tab) continue;
-    $rows .= '<div class="hist">' . hist_icon($row['type']) . '<div><h3>' . h($row['title']) . '</h3><p>' . h($row['meta']) . '</p></div><div class="amt ' . ($row['amount'] < 0 ? '' : 'green') . '">' . inr($row['amount'], true) . '</div></div>';
+    $created = (int)($row['created_at'] ?? 0);
+    $ago = $created ? ' data-ago="' . $created . '" data-ago-prefix="' . h(wallet_meta_prefix($row)) . '"' : '';
+    $rows .= '<div class="hist">' . hist_icon($row['type']) . '<div><h3>' . h($row['title']) . '</h3><p' . $ago . '>' . h(wallet_meta_text($row)) . '</p></div><div class="amt ' . ($row['amount'] < 0 ? '' : 'green') . '">' . inr($row['amount'], true) . '</div></div>';
   }
   if ($rows === '') $rows = '<p class="muted">No history in this filter.</p>';
   return topbar() . '
@@ -266,7 +268,8 @@ function page_deposit() {
   $history = '';
   foreach ($state['deposits'] as $deposit) {
     $status = $deposit['status'] === 'Approved' ? 'ok' : ($deposit['status'] === 'Pending' ? 'wait' : 'bad');
-    $history .= '<div class="dep"><div><h3>' . inr($deposit['amount']) . '</h3><p>' . h($deposit['date']) . '</p><p>Order ID: ' . h($deposit['id']) . '</p></div><span class="status ' . $status . '">' . h($deposit['status']) . '</span></div>';
+    $when = !empty($deposit['created_at']) ? relative_time($deposit['created_at']) : $deposit['date'];
+    $history .= '<div class="dep"><div><h3>' . inr($deposit['amount']) . '</h3><p>' . h($when) . '</p><p>Order ID: ' . h($deposit['id']) . '</p></div><span class="status ' . $status . '">' . h($deposit['status']) . '</span></div>';
   }
   $soft = ((float)$amount > 0) ? '' : 'soft';
   return topbar(['back' => 'wallet', 'title' => 'Deposit']) . '
@@ -300,11 +303,15 @@ function page_withdraw() {
     : '<label>UPI ID</label><div class="input"><input name="wdUpi" placeholder="name@okaxis" value="' . h($state['payout']['upi']) . '" /></div>';
   $history = '';
   foreach ($state['withdrawals'] as $row) {
-    if ($row['method'] !== $tab) continue;
-    $history .= '<div class="dep"><div><h3>' . h($row['title']) . '</h3><p>' . h($row['date']) . '</p></div><div style="text-align:right"><b>' . inr($row['amount']) . '</b><div><span class="status ok">' . h($row['status']) . '</span></div></div></div>';
+    if (($row['method'] ?? '') !== $tab) continue;
+    $status = $row['status'] ?? 'Pending';
+    $class = $status === 'Pending' ? 'wait' : ($status === 'Rejected' ? 'bad' : 'ok');
+    $when = !empty($row['created_at']) ? relative_time($row['created_at']) : $row['date'];
+    $history .= '<div class="dep wd-card"><div><h3>' . h($row['title']) . '</h3><p>' . h($when) . '</p></div><div style="text-align:right"><b>' . inr($row['amount']) . '</b><div><span class="status ' . $class . '">' . h($status) . '</span></div></div></div>';
   }
+  if ($history === '') $history = '<p class="muted">No withdrawal history yet.</p>';
   return topbar(['variant' => 'inline', 'title' => 'Withdraw', 'sub' => $bank ? 'Add your bank details to withdraw money.' : 'Enter your UPI ID to withdraw money.']) . '
-    <main class="page with-nav">
+    <main class="page with-nav withdraw-page">
       <div class="tabs2">
         <a class="' . ($bank ? 'on' : '') . '" href="' . h(url('withdraw', ['tab' => 'bank'])) . '">' . icon('bank') . ' Bank Card</a>
         <a class="' . (!$bank ? 'on' : '') . '" href="' . h(url('withdraw', ['tab' => 'upi'])) . '">' . icon('phone') . ' UPI ID</a>
@@ -316,7 +323,7 @@ function page_withdraw() {
         <div class="input"><span>₹</span><input name="withdrawAmount" inputmode="decimal" value="0" /></div>
         <p class="note">Minimum ₹400 · Available ' . inr($state['balance']) . '</p>
         ' . $fields . '
-        <button class="btn" style="margin-top:16px" type="submit">Withdraw</button>
+        <button class="btn withdraw-btn" style="margin-top:16px" type="submit">Withdraw</button>
       </form>
       <p class="foot-note"><a class="linkish" href="' . h(url('wallet')) . '">← Back</a></p>
       <h2 class="section-title">Withdrawal History</h2>
@@ -327,17 +334,16 @@ function page_withdraw() {
 function page_profile() {
   $state = app_state();
   return topbar() . '
-    <main class="page with-nav">
+    <main class="page with-nav profile-page">
       <div class="profile-hero">
         <div class="avatar">' . icon('user') . '<span class="cam">' . icon('camera') . '</span></div>
-        <div><h2>' . h($state['profile']['name']) . '</h2><p>+91 ' . h($state['profile']['phone']) . '</p></div>
-        <a class="edit-round" href="' . h(url('details')) . '" aria-label="Edit profile">' . icon('key') . '</a>
+        <div class="profile-id"><h2>' . h($state['profile']['name']) . '</h2><p>+91 ' . h($state['profile']['phone']) . '</p></div>
+        <a class="edit-round" href="' . h(url('details')) . '" aria-label="Edit profile">' . icon('pencil') . '</a>
       </div>
       <div class="menu">
         ' . menu_item('details', 'user', 'Profile', 'Name, email & password') . '
         ' . menu_item('payout', 'wallet', 'Payout Method', 'Bank details & UPI ID for withdrawals') . '
         ' . menu_item('refer', 'gift', 'Refer & Earn', 'Get ₹200 when a friends make their first d...') . '
-        ' . menu_item('download', 'download', 'Download App', 'Get the Stock Angel Android app') . '
         <form method="post" action="index.php">
           <input type="hidden" name="action" value="toggle_sound" />
           <input type="hidden" name="back" value="profile" />
@@ -586,6 +592,39 @@ function list_admin($title, $rows) {
   return $html . '</div>';
 }
 
+function admin_deposits_view() {
+  $state = app_state();
+  $html = '<h1 class="page-title">Deposits</h1>';
+  foreach ($state['deposits'] as $deposit) {
+    $status = $deposit['status'] === 'Approved' ? 'ok' : ($deposit['status'] === 'Pending' ? 'wait' : 'bad');
+    $html .= '<div class="dep"><div><h3>' . inr($deposit['amount']) . '</h3><p>Order ID: ' . h($deposit['id']) . '</p></div><span class="status ' . $status . '">' . h($deposit['status']) . '</span></div>';
+    if (($deposit['status'] ?? '') === 'Pending') {
+      $html .= '<div class="admin-actions">
+        <form method="post" action="index.php"><input type="hidden" name="action" value="admin_deposit" /><input type="hidden" name="id" value="' . h($deposit['id']) . '" /><input type="hidden" name="decision" value="approve" /><button class="btn small" type="submit">Approve</button></form>
+        <form method="post" action="index.php"><input type="hidden" name="action" value="admin_deposit" /><input type="hidden" name="id" value="' . h($deposit['id']) . '" /><input type="hidden" name="decision" value="reject" /><button class="btn small ghost" type="submit">Reject</button></form>
+      </div>';
+    }
+  }
+  return $html;
+}
+
+function admin_withdrawals_view() {
+  $state = app_state();
+  $html = '<h1 class="page-title">Withdrawals</h1>';
+  foreach ($state['withdrawals'] as $row) {
+    $status = $row['status'] ?? 'Pending';
+    $class = $status === 'Pending' ? 'wait' : ($status === 'Rejected' ? 'bad' : 'ok');
+    $html .= '<div class="dep wd-card"><div><h3>' . h($row['title']) . '</h3><p>' . h(($row['method'] ?? '') === 'upi' ? 'UPI ID' : 'Bank Card') . '</p></div><div style="text-align:right"><b>' . inr($row['amount']) . '</b><div><span class="status ' . $class . '">' . h($status) . '</span></div></div></div>';
+    if ($status === 'Pending') {
+      $html .= '<div class="admin-actions">
+        <form method="post" action="index.php"><input type="hidden" name="action" value="admin_withdraw" /><input type="hidden" name="id" value="' . h($row['id'] ?? '') . '" /><input type="hidden" name="decision" value="approve" /><button class="btn small" type="submit">Approve</button></form>
+        <form method="post" action="index.php"><input type="hidden" name="action" value="admin_withdraw" /><input type="hidden" name="id" value="' . h($row['id'] ?? '') . '" /><input type="hidden" name="decision" value="reject" /><button class="btn small ghost" type="submit">Reject</button></form>
+      </div>';
+    }
+  }
+  return $html;
+}
+
 function page_admin() {
   $view = getv('view', 'dashboard') ?: 'dashboard';
   $menuOpen = getv('menu') === '1';
@@ -602,8 +641,8 @@ function page_admin() {
         <a class="stat" href="' . h(url('admin', ['view' => 'funds'])) . '"><span class="ico">' . icon('plus') . '</span><span>Add funds</span><b style="font-size:20px">By number</b></a>
       </div>',
     'users' => list_admin('Users', [['romjan', '8001101361'], ['Anup Nishad', '98xxxxxx21'], ['Pawan', '97xxxxxx08']]),
-    'deposits' => list_admin('Deposits', [['₹500.00', 'Approved'], ['₹100.00', 'Rejected'], ['₹2,000.00', 'Pending']]),
-    'withdrawals' => list_admin('Withdrawals', [['₹80,000.00', 'UCO Bank'], ['₹5,000.00', 'UPI'], ['₹12,000.00', 'Pending']]),
+    'deposits' => admin_deposits_view(),
+    'withdrawals' => admin_withdrawals_view(),
     'kyc' => list_admin('KYC', [['romjan', 'Verified'], ['Pending queue', '0']]),
     'trades' => list_admin('Trades', [['AXISBANK', 'Running'], ['RELIANCE', 'Completed'], ['BHARTIARTL', 'Completed']]),
     'funds' => '<h1 class="page-title">Add funds</h1><form class="card" method="post" action="index.php"><input type="hidden" name="action" value="admin_fund" /><label>Mobile number</label><div class="input"><input name="fundMobile" placeholder="Mobile number" /></div><label>Amount</label><div class="input"><input name="fundAmount" placeholder="0" /></div><button class="btn" style="margin-top:14px" type="submit">Add funds</button></form>',

@@ -8,6 +8,7 @@ function handle_actions() {
   if ($action === 'login') {
     $state['authed'] = true;
     if (post('loginMobile') !== '') $state['profile']['phone'] = post('loginMobile');
+    referral_ensure_user((string)$state['profile']['phone'], (string)$state['profile']['name']);
     redirect('home');
   }
 
@@ -29,6 +30,7 @@ function handle_actions() {
     $state['authed'] = true;
     if (post('regName') !== '') $state['profile']['name'] = post('regName');
     if (post('regMobile') !== '') $state['profile']['phone'] = post('regMobile');
+    referral_bind_user((string)$state['profile']['phone'], (string)$state['profile']['name']);
     redirect('home');
   }
 

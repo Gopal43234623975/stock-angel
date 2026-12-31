@@ -82,7 +82,7 @@ $FAQS = [
   ['What is the minimum investment?', 'The minimum amount for a stock trade is ₹500.'],
   ['How do trades work?', 'Pick a stock, enter an amount and choose a duration of 1, 6, 12 or 24 hours. A fixed return is added when that duration ends. Claim it from the Trades tab.'],
   ['How do I withdraw money?', 'Open Wallet and tap Withdraw. Choose Bank Card or UPI ID, enter at least ₹400, and submit. KYC must be verified and the account must be in your name.'],
-  ['How does Refer & Earn work?', 'Share your invite link from Profile. You get ₹200 when a friend joins and makes their first deposit.'],
+  ['How does Refer & Earn work?', 'Share your invite link from Profile. Invite code is optional at register. When a friend joins with your link and deposits, you get 10% of that deposit as commission.'],
   ['Why complete KYC?', 'KYC verification is required before withdrawals are processed.'],
   ['How do I change my password?', 'Go to Profile, open Personal Details, then Change Password. Enter the new password twice and save.'],
   ['Where do I see my trade updates?', 'Open the Trades tab. Running trades show the time left. Completed trades show the amount you received and the profit.'],

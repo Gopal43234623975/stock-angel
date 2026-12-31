@@ -8,7 +8,7 @@ $publicPages = ['privacy', 'terms'];
 $page = getv('page');
 
 if ($page === '') {
-  $page = $state['authed'] ? 'home' : 'login';
+  $page = $state['authed'] ? 'home' : (getv('ref') !== '' ? 'register' : 'login');
 }
 
 if (!$state['authed'] && !in_array($page, $authPages, true) && !in_array($page, $publicPages, true)) {
@@ -47,6 +47,6 @@ $lock = $overlay !== '' || ($page === 'admin' && getv('menu') === '1');
   <?php if ($toast !== ''): ?>
     <div class="toast"><?php echo h($toast); ?></div>
   <?php endif; ?>
-  <script src="assets/js/ui.js?v=16"></script>
+  <script src="assets/js/ui.js?v=18"></script>
 </body>
 </html>

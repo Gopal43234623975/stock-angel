@@ -4,3 +4,4 @@ node_modules/
 _screens/
 config.local.php
 data/pay_orders.json
+data/referrals.json

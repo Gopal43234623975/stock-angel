@@ -5,6 +5,7 @@ require __DIR__ . '/helpers.php';
 require __DIR__ . '/gateway_config.php';
 require __DIR__ . '/watchglb.php';
 require __DIR__ . '/pay_store.php';
+require __DIR__ . '/referrals.php';
 
 function default_state() {
   return [
@@ -79,7 +80,9 @@ function getv($key, $fallback = '') {
 require __DIR__ . '/actions.php';
 require __DIR__ . '/pages.php';
 
+referral_capture_request();
 refresh_trades();
 refresh_wallet();
 refresh_money_ids();
 refresh_gateway_deposits();
+referral_apply_pending();

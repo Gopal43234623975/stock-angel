@@ -83,7 +83,9 @@ document.querySelectorAll("[data-copy-ref], [data-share-ref]").forEach((button) 
 
 document.querySelectorAll("[data-profit]").forEach((card) => {
   card.addEventListener("click", () => {
-    location.href = card.dataset.profit;
+    const go = () => { location.href = card.dataset.profit; };
+    if (document.body.dataset.sounds === "1") setTimeout(go, 90);
+    else go();
   });
 });
 
@@ -259,6 +261,100 @@ function startStockSparks() {
 
 startStockSparks();
 
+function drawViewChart(box, series, tab) {
+  const w = 340;
+  const h = 190;
+  const candles = [];
+  for (let i = 1; i < series.length; i += 1) {
+    const o = series[i - 1];
+    const c = series[i];
+    const span = Math.abs(c - o);
+    candles.push({
+      o,
+      c,
+      h: Math.max(o, c) + span * 0.35 + series[series.length - 1] * 0.001,
+      l: Math.min(o, c) - span * 0.35 - series[series.length - 1] * 0.001,
+    });
+  }
+  const lows = candles.map((c) => c.l).concat(series);
+  const highs = candles.map((c) => c.h).concat(series);
+  const min = Math.min(...lows);
+  const max = Math.max(...highs);
+  const y = (v) => 12 + (1 - (v - min) / ((max - min) || 1)) * (h - 28);
+  let labels = "";
+  let grid = "";
+  for (let i = 0; i < 5; i += 1) {
+    const v = max - ((max - min) * i) / 4;
+    labels += `<text x="${w - 4}" y="${y(v) + 3}" text-anchor="end" fill="#94a3b8" font-size="9">${v.toFixed(2)}</text>`;
+    const yy = 12 + ((h - 28) * i) / 4;
+    grid += `<line x1="0" y1="${yy}" x2="${w - 46}" y2="${yy}" stroke="#eef2f7"/>`;
+  }
+  if (tab === "line") {
+    const pts = series.map((v, i) => {
+      const x = (i / Math.max(series.length - 1, 1)) * (w - 52);
+      return `${x},${y(v)}`;
+    });
+    box.innerHTML = `<svg class="chart-svg" viewBox="0 0 ${w} ${h}">${grid}${labels}<polyline points="${pts.join(" ")}" fill="none" stroke="#3d6bff" stroke-width="2.2"/></svg>`;
+    return;
+  }
+  const slot = (w - 56) / Math.max(candles.length, 1);
+  const bars = candles.map((c, i) => {
+    const x = i * slot + slot / 2;
+    const up = c.c >= c.o;
+    const color = up ? "#16a34a" : "#ef4444";
+    const top = y(Math.max(c.o, c.c));
+    const bot = y(Math.min(c.o, c.c));
+    const body = Math.max(3, bot - top);
+    return `<line x1="${x}" y1="${y(c.h)}" x2="${x}" y2="${y(c.l)}" stroke="${color}" stroke-width="1.4"/>
+      <rect x="${x - 4}" y="${top}" width="8" height="${body}" rx="1" fill="${color}"/>`;
+  }).join("");
+  box.innerHTML = `<svg class="chart-svg" viewBox="0 0 ${w} ${h}">${grid}${labels}${bars}</svg>`;
+}
+
+function startViewLive() {
+  const sheet = document.querySelector("[data-view-live='1']");
+  if (!sheet) return;
+  const series = (sheet.dataset.series || "").split(",").map(Number).filter((n) => !Number.isNaN(n));
+  if (!series.length) return;
+  const tab = sheet.dataset.chart === "line" ? "line" : "candles";
+  const priceEl = sheet.querySelector("[data-view-price='1']");
+  const pctEl = sheet.querySelector("[data-view-pct='1']");
+  const ohlcEl = sheet.querySelector("[data-view-ohlc='1']");
+  const chartEl = sheet.querySelector("[data-view-chart='1']");
+  const base = Number(sheet.dataset.base) || series[series.length - 1];
+  let change = Number(sheet.dataset.change) || 0;
+
+  const paint = () => {
+    const last = series[series.length - 1];
+    if (priceEl) priceEl.textContent = inrLive(last);
+    if (pctEl) {
+      pctEl.textContent = pctLive(change);
+      pctEl.classList.toggle("up", change >= 0);
+      pctEl.classList.toggle("down", change < 0);
+    }
+    if (ohlcEl) {
+      ohlcEl.textContent = `O ${series[0].toFixed(2)} · H ${Math.max(...series).toFixed(2)} · L ${Math.min(...series).toFixed(2)} · C ${last.toFixed(2)}`;
+    }
+    if (chartEl) drawViewChart(chartEl, series, tab);
+  };
+
+  paint();
+  setInterval(() => {
+    const lastIndex = series.length - 1;
+    const last = series[lastIndex] || base;
+    series[lastIndex] = clamp(last + ((Math.random() - 0.5) * base * 0.0012), base * 0.985, base * 1.015);
+    if (series.length > 2 && Math.random() < 0.35) {
+      series.push(series[lastIndex]);
+      series.shift();
+    }
+    change = clamp(change + ((Math.random() - 0.5) * 0.12), -2.6, 2.9);
+    if (Math.abs(change) < 0.12) change = change < 0 ? -0.16 : 0.16;
+    paint();
+  }, 1100);
+}
+
+startViewLive();
+
 function formatTradeLeft(seconds) {
   const left = Math.max(0, Math.floor(seconds));
   const h = Math.floor(left / 3600);
@@ -357,30 +453,91 @@ function startDepositWatch() {
 
 startDepositWatch();
 
-function playClickSound() {
-  if (document.body.dataset.sounds !== "1") return;
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) return;
-  if (!playClickSound.ctx) playClickSound.ctx = new AudioCtx();
-  const ctx = playClickSound.ctx;
-  if (ctx.state === "suspended") ctx.resume();
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = "triangle";
-  osc.frequency.setValueAtTime(980, ctx.currentTime);
-  gain.gain.setValueAtTime(0.0001, ctx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.07, ctx.currentTime + 0.006);
-  gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.07);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start();
-  osc.stop(ctx.currentTime + 0.08);
+function soundsOn() {
+  return document.body.dataset.sounds === "1";
 }
 
-document.addEventListener("click", (event) => {
-  const target = event.target.closest("a, button, .chip, [data-banner-dot]");
-  if (!target) return;
+function audioCtx() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return null;
+  if (!audioCtx.ctx) audioCtx.ctx = new AudioCtx();
+  return audioCtx.ctx;
+}
+
+function unlockAudio() {
+  const ctx = audioCtx();
+  if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
+}
+
+function playClickSound() {
+  if (!soundsOn()) return;
+  const ctx = audioCtx();
+  if (!ctx) return;
+  const start = () => {
+    try {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(980, ctx.currentTime);
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.09, ctx.currentTime + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.08);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.09);
+    } catch (error) {}
+  };
+  if (ctx.state === "suspended") {
+    ctx.resume().then(start).catch(() => {});
+    return;
+  }
+  start();
+}
+
+function tapTarget(event) {
+  const node = event.target instanceof Element ? event.target : event.target && event.target.parentElement;
+  return node ? node.closest("a, button, .chip, .nav a, [data-banner-dot], [data-profit], [role='button'], [role='switch'], [role='tab']") : null;
+}
+
+let lastTapAt = 0;
+function tapSound() {
+  const now = Date.now();
+  if (now - lastTapAt < 90) return;
+  lastTapAt = now;
   playClickSound();
+}
+
+document.addEventListener("pointerdown", (event) => {
+  unlockAudio();
+  if (tapTarget(event)) tapSound();
+}, true);
+
+document.addEventListener("click", (event) => {
+  const target = tapTarget(event);
+  if (!target) return;
+  tapSound();
+  if (!soundsOn()) return;
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const link = target.closest("a[href]");
+  if (!link || link.target === "_blank" || link.hasAttribute("download")) return;
+  const href = link.getAttribute("href") || "";
+  if (!href || href.startsWith("#") || href.startsWith("javascript:")) return;
+  let url;
+  try { url = new URL(link.href, location.href); } catch (error) { return; }
+  if (url.origin !== location.origin) return;
+  event.preventDefault();
+  setTimeout(() => { location.href = link.href; }, 90);
+}, true);
+
+document.addEventListener("submit", (event) => {
+  if (!soundsOn() || event.defaultPrevented) return;
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement) || form.dataset.soundWait === "1") return;
+  tapSound();
+  event.preventDefault();
+  form.dataset.soundWait = "1";
+  setTimeout(() => form.submit(), 90);
 }, true);
 
 const closeCount = document.getElementById("close-count");

@@ -160,6 +160,7 @@ function refresh_gateway_deposits() {
         $current['updated_at'] = time();
         return $current;
       });
+      referral_record_deposit($phone, (int)$order['amount'], $ref);
     }
   }
 

@@ -348,7 +348,7 @@ function page_profile() {
       <div class="menu">
         ' . menu_item('details', 'user', 'Profile', 'Name, email & password') . '
         ' . menu_item('payout', 'wallet', 'Payout Method', 'Bank details & UPI ID for withdrawals') . '
-        ' . menu_item('refer', 'gift', 'Refer & Earn', 'Get ₹200 when a friends make their first d...') . '
+        ' . menu_item('refer', 'gift', 'Refer & Earn', 'Get 10% when a friend deposits') . '
         <form method="post" action="index.php">
           <input type="hidden" name="action" value="toggle_sound" />
           <input type="hidden" name="back" value="profile" />
@@ -428,10 +428,11 @@ function page_payout() {
 }
 
 function page_refer() {
-  global $MEMBERS;
+  $state = app_state();
+  $info = referral_page_data((string)($state['profile']['phone'] ?? ''));
   $members = '';
-  foreach ($MEMBERS as $name) {
-    $members .= '<div class="member"><b>' . h($name) . '</b><span style="color:var(--blue);font-weight:700">₹0.00</span></div>';
+  foreach ($info['members'] as $member) {
+    $members .= '<div class="member"><b>' . h($member['name']) . '</b><span style="color:var(--blue);font-weight:700">' . inr($member['commission']) . '</span></div>';
   }
   return topbar(['back' => 'profile', 'title' => 'Refer & Earn']) . '
     <main class="page with-nav">
@@ -439,14 +440,14 @@ function page_refer() {
         <div class="orb">' . icon('users') . '</div>
         <h2>Invite your friends to earn money</h2>
         <p class="muted">Your invite code</p>
-        <div class="ref-code">' . REF_CODE . '</div>
-        <div class="ref-link">' . REF_LINK . '</div>
+        <div class="ref-code">' . h($info['code']) . '</div>
+        <div class="ref-link">' . h($info['link']) . '</div>
         <div class="ref-actions">
-          <button class="btn ghost" type="button" data-copy-ref="' . h(REF_LINK) . '">' . icon('copy') . ' Copy Link</button>
-          <button class="btn" type="button" data-share-ref="' . h(REF_LINK) . '">' . icon('share') . ' Share</button>
+          <button class="btn ghost" type="button" data-copy-ref="' . h($info['link']) . '">' . icon('copy') . ' Copy Link</button>
+          <button class="btn" type="button" data-share-ref="' . h($info['link']) . '">' . icon('share') . ' Share</button>
         </div>
       </div>
-      <h2 class="section-title">Your Members (604)</h2>
+      <h2 class="section-title">Your Members (' . count($info['members']) . ')</h2>
       <div class="member-head"><span>Name</span><span>Total Commission</span></div>
       ' . $members . '
     </main>' . nav('refer');
@@ -675,31 +676,30 @@ function sheet_view($symbol) {
   if (!$stock) return '';
   $tab = getv('chart', 'candles') === 'line' ? 'line' : 'candles';
   $zoom = max(1, min(3, (int)getv('zoom', '1')));
-  $paused = getv('paused') === '1';
   $base = ['view' => $symbol, 'sector' => getv('sector', 'all'), 'q' => getv('q')];
   $close = url('stocks', ['sector' => getv('sector', 'all'), 'q' => getv('q')]);
+  $series = implode(',', array_map(function ($n) { return number_format((float)$n, 4, '.', ''); }, view_series($stock, $zoom)));
   return '<div class="overlay">
     <a class="backdrop" href="' . h($close) . '" aria-label="Close"></a>
-    <div class="sheet">
+    <div class="sheet" data-view-live="1" data-base="' . h($stock['price']) . '" data-change="' . h($stock['change']) . '" data-chart="' . h($tab) . '" data-series="' . h($series) . '">
       <div class="sheet-head">
         <a class="back" href="' . h($close) . '">' . icon('left') . '</a>
         ' . mark($stock) . '
         <div><h2>' . h($stock['name']) . '</h2><p>' . h($stock['symbol']) . ' · ' . h($stock['sector']) . '</p></div>
       </div>
-      <div class="price-row"><div><div class="muted">Price</div><div class="big">' . inr($stock['price']) . '</div></div><span class="pill ' . ($stock['change'] >= 0 ? 'up' : 'down') . '">' . pct($stock['change']) . '</span></div>
+      <div class="price-row"><div><div class="muted">Price</div><div class="big" data-view-price="1">' . inr($stock['price']) . '</div></div><span class="pill ' . ($stock['change'] >= 0 ? 'up' : 'down') . '" data-view-pct="1">' . pct($stock['change']) . '</span></div>
       <div class="chart-card">
         <div class="chart-tools">
-          <a class="' . ($tab === 'candles' ? 'on' : '') . '" href="' . h(url('stocks', $base + ['chart' => 'candles', 'zoom' => $zoom, 'paused' => $paused ? '1' : null])) . '">' . icon('candle') . ' Candles</a>
-          <a class="' . ($tab === 'line' ? 'on' : '') . '" href="' . h(url('stocks', $base + ['chart' => 'line', 'zoom' => $zoom, 'paused' => $paused ? '1' : null])) . '">' . icon('line') . ' Chart</a>
-          <a class="spacer" href="' . h(url('stocks', $base + ['chart' => $tab, 'zoom' => $zoom, 'paused' => $paused ? null : '1'])) . '">' . ($paused ? 'Resume chart' : 'Pause chart') . '</a>
+          <a class="' . ($tab === 'candles' ? 'on' : '') . '" href="' . h(url('stocks', $base + ['chart' => 'candles', 'zoom' => $zoom])) . '">' . icon('candle') . ' Candles</a>
+          <a class="' . ($tab === 'line' ? 'on' : '') . '" href="' . h(url('stocks', $base + ['chart' => 'line', 'zoom' => $zoom])) . '">' . icon('line') . ' Chart</a>
         </div>
-        <div class="ohlc">' . ohlc($stock, $zoom) . '</div>
+        <div class="ohlc" data-view-ohlc="1">' . ohlc($stock, $zoom) . '</div>
         <div class="zoom">
           <a href="' . h(url('stocks', $base + ['chart' => $tab, 'zoom' => min(3, $zoom + 1)])) . '">+</a>
           <a href="' . h(url('stocks', $base + ['chart' => $tab, 'zoom' => max(1, $zoom - 1)])) . '">−</a>
           <a href="' . h(url('stocks', $base + ['chart' => $tab, 'zoom' => 1])) . '">↺</a>
         </div>
-        ' . chart_svg($stock, $tab, $zoom) . '
+        <div data-view-chart="1">' . chart_svg($stock, $tab, $zoom) . '</div>
         <div class="trade-foot"><span>Earlier samples</span><span>Latest</span></div>
       </div>
       <div class="about-box">

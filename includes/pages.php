@@ -132,8 +132,7 @@ function page_home() {
   }
   $sectors = '';
   foreach ($SECTORS as $sector) {
-    $iconName = $sector['icon'] === 'home' ? 'house' : $sector['icon'];
-    $sectors .= '<a class="sector" href="' . h(url('stocks', ['sector' => $sector['id']])) . '" data-sector-live data-change="' . h($sector['change']) . '"><span class="ico">' . icon($iconName) . '</span><b>' . h($sector['name']) . '</b><small data-sector-pct>↗ ' . pct($sector['change']) . '</small></a>';
+    $sectors .= '<a class="sector" href="' . h(url('stocks', ['sector' => $sector['id']])) . '" data-sector-live data-change="' . h($sector['change']) . '"><span class="ico">' . sector_icon($sector['id']) . '</span><b>' . h($sector['name']) . '</b><small data-sector-pct>↗ ' . pct($sector['change']) . '</small></a>';
   }
   $trending = '';
   foreach (['HDFCBANK', 'LT', 'MARUTI', 'AXISBANK', 'SBIN'] as $symbol) {

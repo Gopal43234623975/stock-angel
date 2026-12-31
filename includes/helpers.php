@@ -112,6 +112,21 @@ function icon($name) {
   return '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $path . '</svg>';
 }
 
+function sector_icon($id) {
+  $icons = [
+    'Banking' => '<path d="M3.5 9.2 12 4.2l8.5 5"/><path d="M5 9.2h14"/><path d="M6.4 9.2v8.2M10.1 9.2v8.2M13.9 9.2v8.2M17.6 9.2v8.2"/><path d="M4.2 17.4h15.6"/><path d="M3.4 19.6h17.2"/>',
+    'Telecom' => '<circle cx="12" cy="12" r="1.35" fill="currentColor" stroke="none"/><path d="M8.7 8.7a4.7 4.7 0 0 0 0 6.6"/><path d="M6.2 6.2a8.2 8.2 0 0 0 0 11.6"/><path d="M15.3 8.7a4.7 4.7 0 0 1 0 6.6"/><path d="M17.8 6.2a8.2 8.2 0 0 1 0 11.6"/>',
+    'Real Estate' => '<path d="M4.2 11.1 12 4.4l7.8 6.7"/><path d="M6.1 10.4V19h11.8v-8.6"/><path d="M10.2 19v-5.1h3.6V19"/>',
+    'Energy' => '<path d="M12.2 3.6c.3 2.4-.8 3.7-1.8 4.8-1.2 1.3-2.3 2.5-2.3 4.5A4.9 4.9 0 0 0 13 17.8c2.8 0 4.8-2.1 4.8-4.8 0-2.6-1.6-4.1-2.7-5.5-.5-.7-.8-1.6-.6-2.7.8.6 1.5 1.6 1.8 2.7"/>',
+    'Information Technology' => '<rect x="7.1" y="7.1" width="9.8" height="9.8" rx="1.3"/><rect x="9.5" y="9.5" width="5" height="5" rx=".6"/><path d="M9.2 4.4v2.7M12 4.4v2.7M14.8 4.4v2.7M9.2 16.9v2.7M12 16.9v2.7M14.8 16.9v2.7M4.4 9.2h2.7M4.4 12h2.7M4.4 14.8h2.7M16.9 9.2h2.7M16.9 12h2.7M16.9 14.8h2.7"/>',
+    'Infrastructure' => '<path d="M8.2 19.4V6.3h7.6v13.1"/><path d="M4.4 19.4v-8.2h3.8"/><path d="M15.8 11.2h3.8v8.2"/><path d="M10.3 9.1h1.3M12.4 9.1h1.3M10.3 12h1.3M12.4 12h1.3M10.3 14.9h1.3M12.4 14.9h1.3"/><path d="M3.6 19.4h16.8"/>',
+    'Automobile' => '<path d="M4.1 13.4h15.8l-1.3-4.1a1.6 1.6 0 0 0-1.5-1.1H6.9a1.6 1.6 0 0 0-1.5 1.1z"/><path d="M3.6 13.4h16.8v2.5a1.3 1.3 0 0 1-1.3 1.3H4.9a1.3 1.3 0 0 1-1.3-1.3z"/><circle cx="7.3" cy="17.3" r="1.35"/><circle cx="16.7" cy="17.3" r="1.35"/>',
+    'Healthcare' => '<path d="M12 19.1s-6.8-4.2-6.8-8.6A3.7 3.7 0 0 1 12 7.7a3.7 3.7 0 0 1 6.8 2.8c0 4.4-6.8 8.6-6.8 8.6z"/><path d="M7.4 12.1h2.1l1.1-2.2 1.5 4.1 1.1-1.9H16.6"/>',
+  ];
+  $path = $icons[$id] ?? '';
+  return '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $path . '</svg>';
+}
+
 function mark($stock) {
   return '<span class="mark"><img src="src/logos/' . h($stock['symbol']) . '.png" alt="' . h($stock['name']) . '" /></span>';
 }

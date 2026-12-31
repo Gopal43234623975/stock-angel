@@ -222,31 +222,47 @@ function ohlc($stock, $zoom) {
   return 'O ' . number_format($s[0], 2, '.', '') . ' · H ' . number_format(max($s), 2, '.', '') . ' · L ' . number_format(min($s), 2, '.', '') . ' · C ' . number_format($s[count($s) - 1], 2, '.', '');
 }
 
-function watermark() {
-  $candles = [
-    ['up', 20, 9, 9],
-    ['down', 18, 8, 11],
-    ['up', 24, 11, 6],
-    ['up', 17, 8, 12],
-    ['down', 21, 9, 8],
-    ['up', 26, 12, 4],
-    ['down', 16, 7, 13],
-    ['up', 22, 10, 7],
-    ['up', 19, 9, 10],
-    ['down', 23, 10, 5],
-    ['up', 18, 8, 11],
-    ['down', 20, 9, 8],
-  ];
+function candle_markup($candles) {
   $set = '';
   foreach ($candles as $candle) {
-    $set .= '<span class="candle ' . $candle[0] . '" style="--h:' . $candle[1] . 'px;--b:' . $candle[2] . 'px;--t:' . $candle[3] . 'px"><i></i></span>';
+    $lift = isset($candle[4]) ? ';--lift:' . (int)$candle[4] . 'px' : '';
+    $set .= '<span class="candle ' . $candle[0] . '" style="--h:' . $candle[1] . 'px;--b:' . $candle[2] . 'px;--t:' . $candle[3] . 'px' . $lift . '"><i></i></span>';
   }
+  return $set;
+}
+
+function watermark($candles = null) {
+  if ($candles === null) {
+    $candles = [
+      ['up', 20, 9, 9],
+      ['down', 18, 8, 11],
+      ['up', 24, 11, 6],
+      ['up', 17, 8, 12],
+      ['down', 21, 9, 8],
+      ['up', 26, 12, 4],
+      ['down', 16, 7, 13],
+      ['up', 22, 10, 7],
+      ['up', 19, 9, 10],
+      ['down', 23, 10, 5],
+      ['up', 18, 8, 11],
+      ['down', 20, 9, 8],
+    ];
+  }
+  $set = candle_markup($candles);
   return '<div class="watermark" aria-hidden="true"><div class="candle-track"><div class="candle-set">' . $set . '</div><div class="candle-set">' . $set . '</div></div></div>';
 }
 
 function page_candles() {
+  $patterns = [
+    [['up', 18, 8, 6, -8], ['down', 22, 10, 12, 7], ['up', 15, 7, 9, -3], ['up', 25, 11, 4, 10], ['down', 19, 8, 11, -11], ['up', 21, 9, 8, 4], ['down', 16, 7, 13, 9], ['up', 24, 10, 5, -6], ['up', 17, 8, 10, 2], ['down', 23, 10, 6, -9], ['up', 20, 9, 7, 8], ['down', 14, 6, 12, -2]],
+    [['down', 21, 9, 10, 6], ['up', 16, 7, 8, -10], ['up', 26, 12, 5, 3], ['down', 18, 8, 12, 11], ['up', 20, 9, 7, -5], ['down', 24, 10, 4, -12], ['up', 15, 7, 11, 8], ['up', 22, 10, 6, -1], ['down', 19, 8, 9, 5], ['up', 25, 11, 3, -8], ['down', 17, 8, 13, 10], ['up', 23, 10, 7, -4]],
+    [['up', 14, 6, 12, 9], ['up', 23, 10, 5, -7], ['down', 19, 8, 10, 4], ['down', 16, 7, 8, -11], ['up', 27, 12, 3, 2], ['up', 18, 8, 11, 8], ['down', 22, 9, 6, -3], ['up', 20, 9, 9, -9], ['down', 15, 7, 13, 11], ['up', 24, 11, 4, -5], ['up', 17, 8, 7, 6], ['down', 21, 9, 10, -8]],
+    [['down', 17, 8, 11, -4], ['up', 25, 11, 4, 8], ['down', 20, 9, 8, -10], ['up', 15, 7, 12, 5], ['up', 22, 10, 6, 12], ['down', 18, 8, 9, -6], ['up', 26, 12, 3, -1], ['down', 14, 6, 13, 9], ['up', 21, 9, 7, -12], ['up', 19, 8, 10, 3], ['down', 23, 10, 5, 7], ['up', 16, 7, 11, -7]],
+  ];
   $rows = '';
-  for ($i = 0; $i < 12; $i++) $rows .= watermark();
+  for ($i = 0; $i < 16; $i++) {
+    $rows .= '<div class="page-candle-row row-' . ($i % 4) . '">' . watermark($patterns[$i % 4]) . '</div>';
+  }
   return '<div class="page-candles" aria-hidden="true">' . $rows . '</div>';
 }
 

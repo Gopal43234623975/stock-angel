@@ -248,6 +248,62 @@ label { display: block; font-weight: 700; font-size: 14px; margin: 14px 0 8px; }
 .brand-stack em { color: var(--blue); font-style: normal; }
 .rule { border: 0; border-top: 1px solid var(--line); margin: 22px 0 8px; }
 
+.banner-slider {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  margin-bottom: 14px;
+  aspect-ratio: 1024 / 438;
+  background: #0b3d91;
+  box-shadow: var(--shadow-raise);
+}
+.banner-slide {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: #0b3d91;
+  transform: translateX(-100%);
+  transition: transform 0.55s ease;
+  pointer-events: none;
+}
+.banner-slide.prep,
+.banner-slide.park { transition: none; transform: translateX(-100%); }
+.banner-slide.on {
+  transform: translateX(0);
+  pointer-events: auto;
+  z-index: 2;
+}
+.banner-slide.exit {
+  transform: translateX(100%);
+  z-index: 1;
+}
+.banner-slide img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.banner-dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.banner-dots button {
+  width: 7px;
+  height: 7px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.45);
+}
+.banner-dots button.on { width: 16px; background: #fff; }
+
 .banner {
   position: relative;
   overflow: hidden;

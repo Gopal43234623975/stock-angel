@@ -477,20 +477,20 @@ function pageForgot() {
   </div></div>`;
 }
 
+const BANNERS = [
+  { src: "./src/banners/banner-1.jpg", alt: "Angel Stocks. Invest in Indian stocks and earn steady returns", href: "/stocks" },
+  { src: "./src/banners/banner-2.jpg", alt: "Instant UPI deposit. Add money in seconds", href: "/deposit" },
+  { src: "./src/banners/banner-3.jpg", alt: "Easy withdraw straight to your bank account", href: "/withdraw" },
+  { src: "./src/banners/banner-4.jpg", alt: "Refer and earn. Invite friends and get rewarded", href: "/refer" },
+];
+
 function pageHome() {
   const trending = ["HDFCBANK", "LT", "MARUTI", "AXISBANK", "SBIN"].map(stockBySymbol);
   return `${topbar()}
     <main class="page with-nav">
-      <section class="banner">
-        <div class="kicker">SAFE · FAST · SECURE</div>
-        <h2>Instant<br><span>UPI Deposit</span></h2>
-        <p>Add money in seconds</p>
-        <ul class="banner-points"><li>Instant Transfer</li><li>Bank-Grade Security</li><li>Trusted by Millions</li></ul>
-        <button class="banner-cta" data-go="/deposit">Add Money Now →</button>
-        <div class="banner-art">
-          <span class="coin c1">₹</span><span class="coin c2">₹</span>
-          <div class="phone-art"><div class="phone-screen"><b>UPI</b><i class="ok">✓</i><small>Money Added Successfully</small><strong>₹1,000</strong></div></div>
-        </div>
+      <section class="banner-slider" id="banner-slider" aria-label="Promotions">
+        ${BANNERS.map((banner, i) => `<button class="banner-slide ${i === 0 ? "on" : ""}" data-go="${banner.href}" data-banner="${i}"><img src="${banner.src}" alt="${esc(banner.alt)}" /></button>`).join("")}
+        <div class="banner-dots">${BANNERS.map((_, i) => `<button class="${i === 0 ? "on" : ""}" data-act="banner-dot" data-i="${i}" aria-label="Banner ${i + 1}"></button>`).join("")}</div>
       </section>
       <section class="balance">
         ${watermark()}
@@ -1004,6 +1004,47 @@ function render() {
   app.innerHTML = html;
   document.body.classList.toggle("lock", Boolean(state.sheet) || state.adminMenu);
   if (state.sheet === "profit") armClose();
+  syncBanner();
+}
+
+let bannerTimer = 0;
+let bannerSwapTimer = 0;
+let bannerIndex = 0;
+let bannerBusy = false;
+
+function syncBanner() {
+  clearInterval(bannerTimer);
+  clearTimeout(bannerSwapTimer);
+  bannerBusy = false;
+  if (!document.getElementById("banner-slider")) return;
+  bannerIndex = 0;
+  bannerTimer = setInterval(() => showBanner((bannerIndex + 1) % BANNERS.length), 4000);
+}
+
+function showBanner(nextIndex) {
+  const slides = [...document.querySelectorAll(".banner-slide")];
+  const dots = [...document.querySelectorAll(".banner-dots button")];
+  if (!slides.length || bannerBusy || nextIndex === bannerIndex) return;
+  bannerBusy = true;
+  const current = slides[bannerIndex];
+  const next = slides[nextIndex];
+  slides.forEach((slide) => slide.classList.remove("exit"));
+  next.classList.remove("park");
+  next.classList.add("prep");
+  requestAnimationFrame(() => {
+    current.classList.remove("on", "park");
+    current.classList.add("exit");
+    next.classList.remove("prep");
+    next.classList.add("on");
+  });
+  dots.forEach((dot, i) => dot.classList.toggle("on", i === nextIndex));
+  bannerIndex = nextIndex;
+  clearTimeout(bannerSwapTimer);
+  bannerSwapTimer = setTimeout(() => {
+    current.classList.remove("exit");
+    current.classList.add("park");
+    bannerBusy = false;
+  }, 560);
 }
 
 function armClose() {
@@ -1233,6 +1274,11 @@ app.addEventListener("click", (event) => {
     state.adminMenu = false;
     render();
   } else if (act === "admin-fund") toast("Funds added");
+  else if (act === "banner-dot") {
+    showBanner(Number(el.dataset.i));
+    clearInterval(bannerTimer);
+    bannerTimer = setInterval(() => showBanner((bannerIndex + 1) % BANNERS.length), 4000);
+  }
 });
 
 window.addEventListener("hashchange", render);

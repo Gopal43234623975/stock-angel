@@ -204,16 +204,21 @@ function ohlc($stock, $zoom) {
 }
 
 function watermark() {
-  return '<svg class="watermark" viewBox="0 0 160 70">
-    <g fill="none" stroke-width="2">
-      <path d="M12 40v18M12 28v8" stroke="#86efac"/><rect x="8" y="36" width="8" height="12" fill="#86efac"/>
-      <path d="M32 22v30" stroke="#86efac"/><rect x="28" y="30" width="8" height="16" fill="#86efac"/>
-      <path d="M52 34v22" stroke="#fca5a5"/><rect x="48" y="40" width="8" height="10" fill="#fca5a5"/>
-      <path d="M72 18v34" stroke="#86efac"/><rect x="68" y="26" width="8" height="18" fill="#86efac"/>
-      <path d="M92 30v24" stroke="#86efac"/><rect x="88" y="36" width="8" height="12" fill="#86efac"/>
-      <path d="M112 16v28" stroke="#fca5a5"/><rect x="108" y="22" width="8" height="14" fill="#fca5a5"/>
-    </g>
-  </svg>';
+  $candles = [
+    ['up', 34, 16, 8],
+    ['up', 42, 20, 6],
+    ['down', 30, 12, 10],
+    ['up', 46, 22, 4],
+    ['up', 32, 14, 9],
+    ['down', 38, 16, 7],
+    ['up', 40, 18, 5],
+    ['down', 28, 12, 11],
+  ];
+  $set = '';
+  foreach ($candles as $candle) {
+    $set .= '<span class="candle ' . $candle[0] . '" style="--h:' . $candle[1] . 'px;--b:' . $candle[2] . 'px;--t:' . $candle[3] . 'px"><i></i></span>';
+  }
+  return '<div class="watermark" aria-hidden="true"><div class="candle-track"><div class="candle-set">' . $set . '</div><div class="candle-set">' . $set . '</div></div></div>';
 }
 
 function topbar($opts = []) {

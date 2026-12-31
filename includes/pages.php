@@ -188,7 +188,7 @@ function page_stocks() {
   }
   $cards = '';
   foreach ($list as $stock) $cards .= stock_card($stock);
-  return topbar() . '
+  return page_candles() . topbar() . '
     <main class="page with-nav">
       <form class="search" method="get" action="index.php" id="stock-search-form">
         ' . icon('search') . '
@@ -211,7 +211,7 @@ function page_trades() {
   if (!$cards) {
     $cards = '<div class="empty"><div class="orb">' . icon('swap') . '</div><h3>No trades yet. Explore the market to start.</h3><a class="btn small" href="' . h(url('stocks')) . '">Explore market</a></div>';
   }
-  return topbar() . '
+  return page_candles() . topbar() . '
     <main class="page with-nav">
       <h1 class="page-title">Trades</h1>
       <p class="page-sub">Your stock history</p>

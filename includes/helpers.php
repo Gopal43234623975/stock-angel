@@ -244,6 +244,12 @@ function watermark() {
   return '<div class="watermark" aria-hidden="true"><div class="candle-track"><div class="candle-set">' . $set . '</div><div class="candle-set">' . $set . '</div></div></div>';
 }
 
+function page_candles() {
+  $rows = '';
+  for ($i = 0; $i < 12; $i++) $rows .= watermark();
+  return '<div class="page-candles" aria-hidden="true">' . $rows . '</div>';
+}
+
 function topbar($opts = []) {
   $actions = (($opts['actions'] ?? true) === false) ? '' : '<div class="icon-row">
     <a class="icon-btn" href="' . h(url('notifications')) . '" aria-label="Notifications">' . icon('bell') . '<span class="badge">3</span></a>

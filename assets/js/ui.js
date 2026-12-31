@@ -87,6 +87,130 @@ document.querySelectorAll("[data-profit]").forEach((card) => {
   });
 });
 
+function inrLive(amount) {
+  const fixed = Math.abs(Number(amount) || 0).toFixed(2);
+  const parts = fixed.split(".");
+  const last3 = parts[0].slice(-3);
+  let rest = parts[0].slice(0, -3);
+  if (rest) rest = rest.replace(/\B(?=(\d{2})+(?!\d))/g, ",");
+  return "₹" + (rest ? rest + "," : "") + last3 + "." + parts[1];
+}
+
+function pctLive(value) {
+  const num = Number(value) || 0;
+  return (num > 0 ? "+" : "") + num.toFixed(2) + "%";
+}
+
+function clamp(value, min, max) {
+  return Math.min(max, Math.max(min, value));
+}
+
+function pickIndex(length, except) {
+  if (length <= 1) return 0;
+  let next = Math.floor(Math.random() * length);
+  if (next === except) next = (next + 1) % length;
+  return next;
+}
+
+function drawTrendChart(box, series, up) {
+  const w = 160;
+  const h = 42;
+  const min = Math.min(...series);
+  const max = Math.max(...series);
+  const pts = series.map((value, i) => {
+    const x = (i / Math.max(series.length - 1, 1)) * w;
+    const y = h - ((value - min) / ((max - min) || 1)) * (h - 8) - 4;
+    return x.toFixed(2) + "," + y.toFixed(2);
+  });
+  const color = up ? "#22c55e" : "#ef4444";
+  const id = "live-" + Math.random().toString(36).slice(2, 8);
+  box.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".28"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    <path d="M ${pts.join(" L ")} L ${w},${h} L 0,${h} Z" fill="url(#${id})"/>
+    <polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`;
+}
+
+function startHomeLive() {
+  const sectors = [...document.querySelectorAll("[data-sector-live]")];
+  const trends = [...document.querySelectorAll("[data-trend-live]")];
+  if (!sectors.length && !trends.length) return;
+
+  let sectorRed = pickIndex(sectors.length, -1);
+  let trendRed = pickIndex(trends.length, -1);
+  const sectorState = sectors.map((el) => ({
+    el,
+    change: Math.abs(Number(el.dataset.change) || 1),
+  }));
+  const trendState = trends.map((el) => ({
+    el,
+    base: Number(el.dataset.base) || 0,
+    price: Number(el.dataset.price) || 0,
+    change: Math.abs(Number(el.dataset.change) || 1),
+    series: (el.dataset.series || "").split(",").map(Number).filter((n) => !Number.isNaN(n)),
+  }));
+
+  function paintSectors() {
+    sectorState.forEach((item, i) => {
+      const down = i === sectorRed;
+      const value = down ? -Math.abs(item.change) : Math.abs(item.change);
+      const label = item.el.querySelector("[data-sector-pct]");
+      if (!label) return;
+      label.classList.toggle("down", down);
+      label.textContent = (down ? "↘ " : "↗ ") + pctLive(value);
+    });
+  }
+
+  function paintTrends() {
+    trendState.forEach((item, i) => {
+      const down = i === trendRed;
+      const change = down ? -Math.abs(item.change) : Math.abs(item.change);
+      const priceEl = item.el.querySelector("[data-trend-price]");
+      const pctEl = item.el.querySelector("[data-trend-pct]");
+      const chart = item.el.querySelector("[data-trend-chart]");
+      if (priceEl) {
+        priceEl.textContent = inrLive(item.price);
+        priceEl.classList.toggle("down", down);
+      }
+      if (pctEl) {
+        pctEl.textContent = pctLive(change);
+        pctEl.classList.toggle("up", !down);
+        pctEl.classList.toggle("down", down);
+      }
+      if (chart && item.series.length) drawTrendChart(chart, item.series, !down);
+    });
+  }
+
+  paintSectors();
+  paintTrends();
+
+  setInterval(() => {
+    sectorState.forEach((item, i) => {
+      const step = (Math.random() * 0.08) - 0.03;
+      item.change = clamp(Math.abs(item.change) + step, 0.18, 2.85);
+      if (i !== sectorRed && Math.random() < 0.08) item.change = clamp(item.change + 0.04, 0.18, 2.85);
+    });
+    if (Math.random() < 0.22) sectorRed = pickIndex(sectors.length, sectorRed);
+    paintSectors();
+  }, 1400);
+
+  setInterval(() => {
+    trendState.forEach((item, i) => {
+      const drift = (Math.random() - 0.48) * item.base * 0.0018;
+      item.price = clamp(item.price + drift, item.base * 0.985, item.base * 1.015);
+      item.change = clamp(Math.abs(item.change) + ((Math.random() * 0.08) - 0.035), 0.18, 2.9);
+      const next = item.price;
+      item.series.push(next);
+      if (item.series.length > 22) item.series.shift();
+      if (i !== trendRed && Math.random() < 0.1) item.change = clamp(item.change + 0.03, 0.18, 2.9);
+    });
+    if (Math.random() < 0.2) trendRed = pickIndex(trends.length, trendRed);
+    paintTrends();
+  }, 900);
+}
+
+startHomeLive();
+
 const closeCount = document.getElementById("close-count");
 if (closeCount) {
   let left = 9;

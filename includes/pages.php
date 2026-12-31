@@ -133,16 +133,17 @@ function page_home() {
   $sectors = '';
   foreach ($SECTORS as $sector) {
     $iconName = $sector['icon'] === 'home' ? 'house' : $sector['icon'];
-    $sectors .= '<a class="sector" href="' . h(url('stocks', ['sector' => $sector['id']])) . '"><span class="ico">' . icon($iconName) . '</span><b>' . h($sector['name']) . '</b><small>↗ ' . pct($sector['change']) . '</small></a>';
+    $sectors .= '<a class="sector" href="' . h(url('stocks', ['sector' => $sector['id']])) . '" data-sector-live data-change="' . h($sector['change']) . '"><span class="ico">' . icon($iconName) . '</span><b>' . h($sector['name']) . '</b><small data-sector-pct>↗ ' . pct($sector['change']) . '</small></a>';
   }
   $trending = '';
   foreach (['HDFCBANK', 'LT', 'MARUTI', 'AXISBANK', 'SBIN'] as $symbol) {
     $stock = stock_by_symbol($symbol);
-    $trending .= '<a class="trend" href="' . h(url('stocks', ['view' => $stock['symbol']])) . '">
+    $series = implode(',', array_map(function ($n) { return number_format((float)$n, 4, '.', ''); }, $stock['series']));
+    $trending .= '<a class="trend" href="' . h(url('stocks', ['view' => $stock['symbol']])) . '" data-trend-live data-base="' . h($stock['price']) . '" data-price="' . h($stock['price']) . '" data-change="' . h($stock['change']) . '" data-series="' . h($series) . '">
       ' . mark($stock) . '
       <div><h3>' . h($stock['name']) . '</h3><p class="sym">' . h($stock['symbol']) . '</p></div>
-      <div style="width:72px">' . spark($stock['series'], $stock['change'] >= 0, 'tr-' . $stock['symbol']) . '</div>
-      <div class="right"><b>' . inr($stock['price']) . '</b><span class="pill ' . ($stock['change'] >= 0 ? 'up' : 'down') . '">' . pct($stock['change']) . '</span></div>
+      <div class="trend-chart" data-trend-chart>' . spark($stock['series'], $stock['change'] >= 0, 'tr-' . $stock['symbol']) . '</div>
+      <div class="right"><b data-trend-price>' . inr($stock['price']) . '</b><span class="pill ' . ($stock['change'] >= 0 ? 'up' : 'down') . '" data-trend-pct>' . pct($stock['change']) . '</span></div>
     </a>';
   }
   return topbar() . '

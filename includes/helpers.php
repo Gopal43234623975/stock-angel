@@ -134,7 +134,7 @@ function spark($series, $up, $id) {
   return '<svg viewBox="0 0 ' . $w . ' ' . $h . '" preserveAspectRatio="none">
     <defs><linearGradient id="' . h($id) . '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' . $color . '" stop-opacity=".28"/><stop offset="1" stop-color="' . $color . '" stop-opacity="0"/></linearGradient></defs>
     <path d="' . $area . '" fill="url(#' . h($id) . ')"/>
-    <polyline points="' . $line . '" fill="none" stroke="' . $color . '" stroke-width="2"/>
+    <polyline points="' . $line . '" fill="none" stroke="' . $color . '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>';
 }
 

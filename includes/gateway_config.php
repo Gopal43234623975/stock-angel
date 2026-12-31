@@ -22,15 +22,32 @@ function gateway_ready() {
   return trim((string)$cfg['watchglb_mch_id']) !== '' && trim((string)$cfg['watchglb_secret']) !== '';
 }
 
-function site_origin() {
-  $cfg = gateway_config();
-  $configured = trim((string)($cfg['site_origin'] ?? ''));
-  if ($configured !== '') return rtrim($configured, '/');
+function request_is_local_host($host) {
+  $host = strtolower((string)$host);
+  return $host === ''
+    || $host === 'localhost'
+    || str_starts_with($host, 'localhost:')
+    || $host === '127.0.0.1'
+    || str_starts_with($host, '127.0.0.1:');
+}
+
+function detected_origin() {
   $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || ((string)($_SERVER['SERVER_PORT'] ?? '') === '443')
     || (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
   $host = (string)($_SERVER['HTTP_HOST'] ?? '127.0.0.1:8080');
   return ($https ? 'https://' : 'http://') . $host;
+}
+
+function site_origin() {
+  $cfg = gateway_config();
+  $configured = rtrim(trim((string)($cfg['site_origin'] ?? '')), '/');
+  $requestHost = (string)($_SERVER['HTTP_HOST'] ?? '');
+  if ($requestHost !== '' && !request_is_local_host($requestHost)) {
+    return detected_origin();
+  }
+  if ($configured !== '') return $configured;
+  return detected_origin();
 }
 
 function return_hosts() {

@@ -11,7 +11,11 @@ function pay_store_path() {
     return $private . '/pay_orders.json';
   }
   $dir = dirname(__DIR__) . '/data';
-  if (!is_dir($dir)) mkdir($dir, 0775, true);
+  if (!is_dir($dir)) @mkdir($dir, 0775, true);
+  if (!is_dir($dir) || !is_writable($dir)) {
+    $dir = rtrim(sys_get_temp_dir(), '/') . '/stock-angel-data';
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+  }
   return $dir . '/pay_orders.json';
 }
 

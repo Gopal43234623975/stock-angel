@@ -1,0 +1,305 @@
+<?php
+
+function h($value) {
+  return htmlspecialchars((string)($value ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
+function in_group($amount) {
+  $fixed = number_format(abs((float)$amount), 2, '.', '');
+  [$int, $dec] = explode('.', $fixed);
+  $last3 = substr($int, -3);
+  $rest = substr($int, 0, -3);
+  if ($rest !== '') {
+    $rest = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $rest);
+    $int = $rest . ',' . $last3;
+  }
+  return $int . '.' . $dec;
+}
+
+function inr($n, $sign = false) {
+  $num = (float)$n;
+  $prefix = $num < 0 ? '-' : ($sign && $num > 0 ? '+' : '');
+  return $prefix . '₹' . in_group($num);
+}
+
+function pct($n) {
+  $num = (float)$n;
+  return ($num > 0 ? '+' : '') . number_format($num, 2, '.', '') . '%';
+}
+
+function url($page, $params = []) {
+  $query = array_merge(['page' => $page], $params);
+  foreach ($query as $key => $value) {
+    if ($value === null || $value === '') unset($query[$key]);
+  }
+  return 'index.php?' . http_build_query($query);
+}
+
+function redirect($page, $params = []) {
+  header('Location: ' . url($page, $params));
+  exit;
+}
+
+function flash($message) {
+  $_SESSION['toast'] = $message;
+}
+
+function take_toast() {
+  $message = $_SESSION['toast'] ?? '';
+  unset($_SESSION['toast']);
+  return $message;
+}
+
+function logo($size = 34) {
+  return '<svg class="logo" width="' . (int)$size . '" height="' . (int)$size . '" viewBox="0 0 48 48" aria-hidden="true">
+    <path d="M24 3 L45 42 H3 Z" fill="#3d6bff"/>
+    <path d="M24 15 L37 40 H11 Z" fill="#8eafff"/>
+    <path d="M24 25 L32 40 H16 Z" fill="#fff"/>
+  </svg>';
+}
+
+function icon($name) {
+  $paths = [
+    'home' => '<path d="M4 11 12 4l8 7v9a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z"/>',
+    'chart' => '<path d="M4 19V5M4 19h16"/><path d="m7 14 4-4 3 3 5-6"/>',
+    'swap' => '<path d="M7 7h11l-3-3M17 17H6l3 3"/>',
+    'wallet' => '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M16 12h5v4h-5a2 2 0 0 1 0-4z"/>',
+    'user' => '<circle cx="12" cy="8" r="3.2"/><path d="M5 19c1.4-3.2 3.8-5 7-5s5.6 1.8 7 5"/>',
+    'download' => '<path d="M12 4v10m0 0 4-4m-4 4-4-4M5 19h14"/>',
+    'bell' => '<path d="M6 16h12l-1.2-2.2V10a4.8 4.8 0 0 0-9.6 0v3.8z"/><path d="M10 16a2 2 0 0 0 4 0"/>',
+    'gear' => '<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.8 7.2l1.6 1.6M17.6 15.2l1.6 1.6M3.5 12h2.2M18.3 12h2.2M4.8 16.8l1.6-1.6M17.6 8.8l1.6-1.6"/>',
+    'left' => '<path d="M15 5 8 12l7 7"/>',
+    'eye' => '<path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12 18 17.5 12 17.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.4"/>',
+    'phone' => '<rect x="8" y="3" width="8" height="18" rx="2"/>',
+    'lock' => '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V8a4 4 0 0 1 8 0v2"/>',
+    'key' => '<circle cx="8" cy="12" r="3"/><path d="M11 12h9l-2 2m0-4 2 2"/>',
+    'bank' => '<path d="M4 10h16M6 10v8M10 10v8M14 10v8M18 10v8M3 18h18M12 4 4 8h16z"/>',
+    'wifi' => '<path d="M5 10a10 10 0 0 1 14 0M8 13a6 6 0 0 1 8 0"/><circle cx="12" cy="17" r="1"/>',
+    'house' => '<path d="M4 11 12 4l8 7v9H4z"/>',
+    'flame' => '<path d="M12 3c2 3 1 5 1 5s3-1 4 2a5 5 0 1 1-10 1c0-3 3-4 5-8z"/>',
+    'cpu' => '<rect x="7" y="7" width="10" height="10" rx="1"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+    'building' => '<path d="M5 20V6l7-3 7 3v14H5z"/><path d="M9 10h1M14 10h1M9 14h1M14 14h1"/>',
+    'car' => '<path d="M4 14h16l-1.5-5H5.5z"/><circle cx="7.5" cy="16.5" r="1.4"/><circle cx="16.5" cy="16.5" r="1.4"/>',
+    'heart' => '<path d="M12 19s-7-4.4-7-9a4 4 0 0 1 7-2 4 4 0 0 1 7 2c0 4.6-7 9-7 9z"/>',
+    'search' => '<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>',
+    'shield' => '<path d="M12 3 5 6v6c0 4.2 2.8 7.2 7 8.5 4.2-1.3 7-4.3 7-8.5V6z"/>',
+    'chev' => '<path d="m9 6 6 6-6 6"/>',
+    'camera' => '<path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3"/>',
+    'gift' => '<rect x="4" y="10" width="16" height="10" rx="1"/><path d="M12 10v10M4 14h16M12 10c0-3-4-4-4-1.5S12 10 12 10zm0 0c0-3 4-4 4-1.5S12 10 12 10z"/>',
+    'help' => '<circle cx="12" cy="12" r="8"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.4-1.4.9-1.4 1.7M12 17h.01"/>',
+    'headset' => '<path d="M5 13v-1a7 7 0 0 1 14 0v1"/><rect x="3" y="12" width="4" height="6" rx="1"/><rect x="17" y="12" width="4" height="6" rx="1"/>',
+    'file' => '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/>',
+    'info' => '<circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8h.01"/>',
+    'copy' => '<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M5 15V5h10"/>',
+    'share' => '<circle cx="6" cy="12" r="2"/><circle cx="17" cy="6" r="2"/><circle cx="17" cy="18" r="2"/><path d="m8 11 7-4M8 13l7 4"/>',
+    'trophy' => '<path d="M8 4h8v4a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M10 14h4v3H10zM8 20h8"/>',
+    'cart' => '<circle cx="9" cy="19" r="1.3"/><circle cx="17" cy="19" r="1.3"/><path d="M4 5h2l2 10h10l2-7H7"/>',
+    'up' => '<path d="M12 19V6m0 0-5 5m5-5 5 5"/>',
+    'clock' => '<circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/>',
+    'plus' => '<path d="M12 5v14M5 12h14"/>',
+    'menu' => '<path d="M5 7h14M5 12h14M5 17h14"/>',
+    'users' => '<circle cx="9" cy="8" r="3"/><path d="M3.5 19c.8-3 2.8-4.5 5.5-4.5S13.7 16 14.5 19"/><circle cx="17" cy="9" r="2.2"/><path d="M16 14.6c2 .4 3.4 1.6 4 4.4"/>',
+    'rupee' => '<path d="M7 6h10M7 10h10M8 6c4 0 6 2 6 4s-2 4-6 4l7 6"/>',
+    'logout' => '<path d="M10 5H6v14h4M10 12h10m0 0-3-3m3 3-3 3"/>',
+    'sound' => '<path d="M4 10v4h3l4 3V7L7 10H4z"/><path d="M16 9a4 4 0 0 1 0 6"/>',
+    'check' => '<path d="m5 12 5 5 9-10"/>',
+    'candle' => '<path d="M7 4v16M7 8h0M7 8v6M12 3v18M12 7v8M17 6v12M17 10v5"/>',
+    'line' => '<path d="m4 16 5-6 4 3 7-8"/>',
+    'pin' => '<path d="M12 21s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10z"/><circle cx="12" cy="11" r="2"/>',
+    'send' => '<path d="m4 12 16-7-6 16-2-6z"/>',
+  ];
+  $path = $paths[$name] ?? '';
+  return '<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $path . '</svg>';
+}
+
+function mark($stock) {
+  return '<span class="mark"><img src="src/logos/' . h($stock['symbol']) . '.png" alt="' . h($stock['name']) . '" /></span>';
+}
+
+function spark($series, $up, $id) {
+  $w = 160;
+  $h = 42;
+  $min = min($series);
+  $max = max($series);
+  $pts = [];
+  $count = count($series);
+  foreach ($series as $i => $v) {
+    $x = ($i / max($count - 1, 1)) * $w;
+    $y = $h - (($v - $min) / (($max - $min) ?: 1)) * ($h - 8) - 4;
+    $pts[] = $x . ',' . $y;
+  }
+  $line = implode(' ', $pts);
+  $area = 'M ' . implode(' L ', $pts) . " L {$w},{$h} L 0,{$h} Z";
+  $color = $up ? '#22c55e' : '#ef4444';
+  return '<svg viewBox="0 0 ' . $w . ' ' . $h . '" preserveAspectRatio="none">
+    <defs><linearGradient id="' . h($id) . '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' . $color . '" stop-opacity=".28"/><stop offset="1" stop-color="' . $color . '" stop-opacity="0"/></linearGradient></defs>
+    <path d="' . $area . '" fill="url(#' . h($id) . ')"/>
+    <polyline points="' . $line . '" fill="none" stroke="' . $color . '" stroke-width="2"/>
+  </svg>';
+}
+
+function view_series($stock, $zoom) {
+  $all = $stock['series'];
+  $keep = $zoom === 3 ? 8 : ($zoom === 2 ? 12 : count($all));
+  return array_slice($all, -$keep);
+}
+
+function chart_svg($stock, $tab, $zoom) {
+  $series = view_series($stock, $zoom);
+  $w = 340;
+  $h = 190;
+  $candles = [];
+  for ($i = 1; $i < count($series); $i++) {
+    $o = $series[$i - 1];
+    $c = $series[$i];
+    $span = abs($c - $o);
+    $candles[] = [
+      'o' => $o,
+      'c' => $c,
+      'h' => max($o, $c) + $span * 0.35 + $stock['price'] * 0.001,
+      'l' => min($o, $c) - $span * 0.35 - $stock['price'] * 0.001,
+    ];
+  }
+  $lows = array_merge(array_column($candles, 'l'), $series);
+  $highs = array_merge(array_column($candles, 'h'), $series);
+  $min = min($lows);
+  $max = max($highs);
+  $y = function ($v) use ($min, $max, $h) {
+    return 12 + (1 - ($v - $min) / (($max - $min) ?: 1)) * ($h - 28);
+  };
+  $labels = '';
+  $grid = '';
+  for ($i = 0; $i < 5; $i++) {
+    $v = $max - (($max - $min) * $i) / 4;
+    $labels .= '<text x="' . ($w - 4) . '" y="' . ($y($v) + 3) . '" text-anchor="end" fill="#94a3b8" font-size="9">' . number_format($v, 2, '.', '') . '</text>';
+    $yy = 12 + (($h - 28) * $i) / 4;
+    $grid .= '<line x1="0" y1="' . $yy . '" x2="' . ($w - 46) . '" y2="' . $yy . '" stroke="#eef2f7"/>';
+  }
+  if ($tab === 'line') {
+    $pts = [];
+    foreach ($series as $i => $v) {
+      $x = ($i / max(count($series) - 1, 1)) * ($w - 52);
+      $pts[] = $x . ',' . $y($v);
+    }
+    return '<svg class="chart-svg" viewBox="0 0 ' . $w . ' ' . $h . '">' . $grid . $labels . '<polyline points="' . implode(' ', $pts) . '" fill="none" stroke="#3d6bff" stroke-width="2.2"/></svg>';
+  }
+  $slot = ($w - 56) / max(count($candles), 1);
+  $bars = '';
+  foreach ($candles as $i => $c) {
+    $x = $i * $slot + $slot / 2;
+    $up = $c['c'] >= $c['o'];
+    $color = $up ? '#16a34a' : '#ef4444';
+    $top = $y(max($c['o'], $c['c']));
+    $bot = $y(min($c['o'], $c['c']));
+    $body = max(3, $bot - $top);
+    $bars .= '<line x1="' . $x . '" y1="' . $y($c['h']) . '" x2="' . $x . '" y2="' . $y($c['l']) . '" stroke="' . $color . '" stroke-width="1.4"/>
+      <rect x="' . ($x - 4) . '" y="' . $top . '" width="8" height="' . $body . '" rx="1" fill="' . $color . '"/>';
+  }
+  return '<svg class="chart-svg" viewBox="0 0 ' . $w . ' ' . $h . '">' . $grid . $labels . $bars . '</svg>';
+}
+
+function ohlc($stock, $zoom) {
+  $s = view_series($stock, $zoom);
+  return 'O ' . number_format($s[0], 2, '.', '') . ' · H ' . number_format(max($s), 2, '.', '') . ' · L ' . number_format(min($s), 2, '.', '') . ' · C ' . number_format($s[count($s) - 1], 2, '.', '');
+}
+
+function watermark() {
+  return '<svg class="watermark" viewBox="0 0 160 70">
+    <g fill="none" stroke-width="2">
+      <path d="M12 40v18M12 28v8" stroke="#86efac"/><rect x="8" y="36" width="8" height="12" fill="#86efac"/>
+      <path d="M32 22v30" stroke="#86efac"/><rect x="28" y="30" width="8" height="16" fill="#86efac"/>
+      <path d="M52 34v22" stroke="#fca5a5"/><rect x="48" y="40" width="8" height="10" fill="#fca5a5"/>
+      <path d="M72 18v34" stroke="#86efac"/><rect x="68" y="26" width="8" height="18" fill="#86efac"/>
+      <path d="M92 30v24" stroke="#86efac"/><rect x="88" y="36" width="8" height="12" fill="#86efac"/>
+      <path d="M112 16v28" stroke="#fca5a5"/><rect x="108" y="22" width="8" height="14" fill="#fca5a5"/>
+    </g>
+  </svg>';
+}
+
+function topbar($opts = []) {
+  $actions = (($opts['actions'] ?? true) === false) ? '' : '<div class="icon-row">
+    <a class="icon-btn" href="' . h(url('download')) . '" aria-label="Download">' . icon('download') . '</a>
+    <a class="icon-btn" href="' . h(url('notifications')) . '" aria-label="Notifications">' . icon('bell') . '<span class="badge">3</span></a>
+    <a class="icon-btn" href="' . h(url('settings')) . '" aria-label="Settings">' . icon('gear') . '</a>
+  </div>';
+  if (($opts['variant'] ?? '') === 'inline') {
+    $sub = !empty($opts['sub']) ? '<p class="note">' . h($opts['sub']) . '</p>' : '';
+    return '<div class="head"><div class="head-row">
+      <div class="brand">' . logo(32) . '<div><h1 style="margin:0;font-size:28px;letter-spacing:-.04em">' . h($opts['title'] ?? '') . '</h1>' . $sub . '</div></div>
+    </div></div>';
+  }
+  $back = '';
+  if (!empty($opts['back'])) {
+    $title = !empty($opts['title']) ? '<h1>' . h($opts['title']) . '</h1>' : '';
+    $back = '<div class="subhead"><a class="back" href="' . h(url($opts['back'])) . '" aria-label="Back">' . icon('left') . '</a>' . $title . '</div>';
+  }
+  return '<div class="head">
+    <div class="head-row">
+      <a class="brand" href="' . h(url('home')) . '">' . logo(32) . '<span>Stock Angel</span></a>
+      ' . $actions . '
+    </div>
+    ' . $back . '
+  </div>';
+}
+
+function nav($page) {
+  $groups = [
+    'home' => ['home'],
+    'stocks' => ['stocks'],
+    'trades' => ['trades'],
+    'wallet' => ['wallet', 'deposit', 'withdraw'],
+    'profile' => ['profile', 'details', 'password', 'payout', 'refer', 'download', 'kyc', 'help', 'support', 'ticket', 'thread', 'terms', 'privacy', 'about'],
+  ];
+  $active = '';
+  foreach ($groups as $key => $pages) {
+    if (in_array($page, $pages, true)) $active = $key;
+  }
+  $items = [
+    ['home', 'home', 'Home', 'home'],
+    ['stocks', 'stocks', 'Stocks', 'chart'],
+    ['trades', 'trades', 'Trades', 'swap'],
+    ['wallet', 'wallet', 'Wallet', 'wallet'],
+    ['profile', 'profile', 'Profile', 'user'],
+  ];
+  $html = '<nav class="nav">';
+  foreach ($items as [$id, $href, $label, $ic]) {
+    $html .= '<a class="' . ($active === $id ? 'on' : '') . '" href="' . h(url($href)) . '">' . icon($ic) . '<span>' . $label . '</span></a>';
+  }
+  return $html . '</nav>';
+}
+
+function input_row($name, $placeholder, $ic, $type = 'text', $value = '', $extra = '') {
+  $inputType = $type === 'password' ? 'password' : $type;
+  $eye = $type === 'password' ? '<button class="eye" type="button" data-toggle-pass="' . h($name) . '" aria-label="Show password">' . icon('eye') . '</button>' : '';
+  return '<div class="input">
+    <span class="lead">' . icon($ic) . '</span>
+    <input id="' . h($name) . '" name="' . h($name) . '" type="' . h($inputType) . '" placeholder="' . h($placeholder) . '" value="' . h($value) . '" ' . $extra . ' />
+    ' . $eye . '
+  </div>';
+}
+
+function menu_item($page, $ic, $title, $sub, $extra = '') {
+  $tail = $extra !== '' ? $extra : '<span class="chev">' . icon('chev') . '</span>';
+  $subHtml = $sub !== '' ? '<p>' . h($sub) . '</p>' : '';
+  return '<a href="' . h(url($page)) . '"><span class="ico">' . icon($ic) . '</span><span><h3>' . h($title) . '</h3>' . $subHtml . '</span>' . $tail . '</a>';
+}
+
+function legal_list($items) {
+  $html = '<ol class="legal">';
+  foreach ($items as $i => $item) {
+    $html .= '<li><b>' . ($i + 1) . '.</b>' . h($item) . '</li>';
+  }
+  return $html . '</ol>';
+}
+
+function filtered_stocks($q, $sector) {
+  global $STOCKS;
+  $q = strtolower(trim($q));
+  $out = [];
+  foreach ($STOCKS as $stock) {
+    $sectorOk = $sector === 'all' || $stock['sector'] === $sector;
+    $textOk = $q === '' || str_contains(strtolower($stock['name']), $q) || str_contains(strtolower($stock['symbol']), $q) || str_contains(strtolower($stock['sector']), $q);
+    if ($sectorOk && $textOk) $out[] = $stock;
+  }
+  return $out;
+}

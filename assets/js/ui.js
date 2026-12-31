@@ -112,22 +112,24 @@ function pickIndex(length, except) {
   return next;
 }
 
-function drawTrendChart(box, series, up) {
+function drawTrendChart(box, series, up, range) {
   const w = 160;
   const h = 42;
-  const min = Math.min(...series);
-  const max = Math.max(...series);
+  const min = range ? range.min : Math.min(...series);
+  const max = range ? range.max : Math.max(...series);
   const pts = series.map((value, i) => {
     const x = (i / Math.max(series.length - 1, 1)) * w;
     const y = h - ((value - min) / ((max - min) || 1)) * (h - 8) - 4;
     return x.toFixed(2) + "," + y.toFixed(2);
   });
-  const color = up ? "#22c55e" : "#ef4444";
+  const light = up === "light-up" || up === "light-down";
+  const rising = up === true || up === "light-up";
+  const color = rising ? "#22c55e" : "#ef4444";
   const id = "live-" + Math.random().toString(36).slice(2, 8);
   box.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".28"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity="${light ? ".16" : ".28"}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
     <path d="M ${pts.join(" L ")} L ${w},${h} L 0,${h} Z" fill="url(#${id})"/>
-    <polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <polyline points="${pts.join(" ")}" fill="none" stroke="${color}" stroke-width="${light ? "1.4" : "2.2"}" stroke-linecap="round" stroke-linejoin="round"/>
   </svg>`;
 }
 
@@ -210,6 +212,42 @@ function startHomeLive() {
 }
 
 startHomeLive();
+
+function startStockSparks() {
+  const cards = [...document.querySelectorAll("[data-spark-live='1']")];
+  if (!cards.length) return;
+  const state = cards.map((el) => {
+    const series = (el.dataset.series || "").split(",").map(Number).filter((n) => !Number.isNaN(n));
+    const low = Math.min(...series);
+    const high = Math.max(...series);
+    const pad = Math.max((high - low) * 0.18, (Number(el.dataset.base) || 1) * 0.004);
+    return {
+      el,
+      base: Number(el.dataset.base) || 0,
+      up: el.dataset.up === "1",
+      series,
+      min: low - pad,
+      max: high + pad,
+    };
+  });
+
+  function paint(item) {
+    const chart = item.el.querySelector("[data-spark-chart='1']");
+    if (chart && item.series.length) drawTrendChart(chart, item.series, item.up ? "light-up" : "light-down", item);
+  }
+
+  state.forEach(paint);
+  setInterval(() => {
+    state.forEach((item) => {
+      const lastIndex = item.series.length - 1;
+      const last = item.series[lastIndex] || item.base;
+      item.series[lastIndex] = clamp(last + ((Math.random() - 0.5) * item.base * 0.00055), item.min, item.max);
+      paint(item);
+    });
+  }, 1400);
+}
+
+startStockSparks();
 
 const closeCount = document.getElementById("close-count");
 if (closeCount) {

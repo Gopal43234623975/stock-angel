@@ -2,14 +2,15 @@
 
 function stock_card($stock) {
   $up = $stock['change'] >= 0;
-  return '<article class="scard">
+  $series = implode(',', array_map(function ($n) { return number_format((float)$n, 4, '.', ''); }, $stock['series']));
+  return '<article class="scard" data-spark-live="1" data-base="' . h($stock['price']) . '" data-up="' . ($up ? '1' : '0') . '" data-series="' . h($series) . '">
     <div class="scard-top">' . mark($stock) . '<span class="pill ' . ($up ? 'up' : 'down') . '">' . pct($stock['change']) . '</span></div>
     <div class="scard-body">
       <h3>' . h($stock['name']) . '</h3>
       <p class="sym">' . h($stock['symbol']) . '</p>
       <div class="price">' . inr($stock['price']) . '</div>
     </div>
-    <div class="spark">' . spark($stock['series'], $up, 'sp-' . $stock['symbol']) . '</div>
+    <div class="spark" data-spark-chart="1">' . spark($stock['series'], $up, 'sp-' . $stock['symbol'], true) . '</div>
     <div class="scard-actions">
       <a href="' . h(url('stocks', ['view' => $stock['symbol'], 'sector' => getv('sector', 'all'), 'q' => getv('q')])) . '">View ›</a>
       <a class="buy" href="' . h(url('stocks', ['buy' => $stock['symbol'], 'sector' => getv('sector', 'all'), 'q' => getv('q')])) . '">Buy</a>

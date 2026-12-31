@@ -399,7 +399,7 @@ label { display: block; font-weight: 700; font-size: 14px; margin: 14px 0 8px; }
   background: linear-gradient(180deg, #ffffff 0%, #f8faff 100%);
   border: 1px solid #eef2f8;
   border-radius: 22px;
-  box-shadow: 0 8px 16px rgba(126, 146, 184, 0.16);
+  box-shadow: 0 10px 20px rgba(120, 142, 186, 0.24);
   padding: 16px;
   margin-bottom: 18px;
 }
@@ -518,7 +518,7 @@ label { display: block; font-weight: 700; font-size: 14px; margin: 14px 0 8px; }
   color: var(--blue);
   display: grid;
   place-items: center;
-  box-shadow: 0 5px 8px rgba(126, 146, 184, 0.2);
+  box-shadow: 0 6px 10px rgba(120, 142, 186, 0.3);
 }
 .sector b { display: block; font-size: 11px; font-weight: 700; }
 .sector small { color: var(--green); font-weight: 700; font-size: 11px; }
@@ -532,7 +532,7 @@ label { display: block; font-weight: 700; font-size: 14px; margin: 14px 0 8px; }
   background: linear-gradient(180deg, #ffffff 0%, #fbfcfe 100%);
   border: 1px solid #eef2f8;
   border-radius: 16px;
-  box-shadow: 0 7px 12px rgba(126, 146, 184, 0.16);
+  box-shadow: 0 8px 16px rgba(120, 142, 186, 0.22);
   padding: 10px 12px;
   margin-bottom: 8px;
   text-align: left;

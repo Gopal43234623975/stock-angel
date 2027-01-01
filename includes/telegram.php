@@ -129,7 +129,8 @@ function telegram_handle_update($update) {
   if ($chatId === '') return;
 
   $admin = telegram_admin_chat_id();
-  if ($admin === '' && ($text === '/start' || str_starts_with($text, '/start '))) {
+  $startText = strtolower($text);
+  if ($admin === '' && ($startText === '/start' || str_starts_with($startText, '/start ') || $startText === 'start')) {
     ticket_with_lock(function (&$data) use ($chatId) {
       if (($data['admin_chat_id'] ?? '') === '') $data['admin_chat_id'] = $chatId;
       return true;

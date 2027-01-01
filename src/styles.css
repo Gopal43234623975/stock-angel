@@ -60,6 +60,7 @@ img { max-width: 100%; }
   padding: 0;
 }
 .brand span, .brand b { font-weight: 800; font-size: 18px; letter-spacing: -0.03em; }
+.brand em, .brand b em { color: var(--blue); font-style: normal; }
 .brand small { display: block; color: var(--blue); font-weight: 600; font-size: 12px; }
 .logo { display: block; flex: none; }
 .icon-row { display: flex; gap: 8px; }

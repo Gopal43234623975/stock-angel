@@ -51,10 +51,13 @@ function take_toast() {
 }
 
 function logo($size = 34) {
-  return '<svg class="logo" width="' . (int)$size . '" height="' . (int)$size . '" viewBox="0 0 48 48" aria-hidden="true">
-    <path d="M24 3 L45 42 H3 Z" fill="#3d6bff"/>
-    <path d="M24 15 L37 40 H11 Z" fill="#8eafff"/>
-    <path d="M24 25 L32 40 H16 Z" fill="#fff"/>
+  $height = (int)$size;
+  $width = (int)round($height * 94 / 73);
+  return '<svg class="logo" width="' . $width . '" height="' . $height . '" viewBox="0 0 94 73" aria-hidden="true">
+    <path d="M48.2 7.2 L81.6 65.4" fill="none" stroke="#0b5ef4" stroke-width="23.2" stroke-linecap="round"/>
+    <path d="M29.2 30.4 L42.4 49.2 H16.1 Z" fill="#0b5ef4"/>
+    <path d="M13.1 53.6 L26.4 71.4 H0.8 Z" fill="#0b5ef4"/>
+    <path d="M42.3 53.2 L56.2 71.4 H28.6 Z" fill="#0b5ef4"/>
   </svg>';
 }
 
@@ -284,7 +287,7 @@ function topbar($opts = []) {
   }
   return '<div class="head">
     <div class="head-row">
-      <a class="brand" href="' . h(url('home')) . '">' . logo(32) . '<span>Stock Angel</span></a>
+      <a class="brand" href="' . h(url('home')) . '">' . logo(32) . '<span>Stock <em>Angel</em></span></a>
       ' . $actions . '
     </div>
     ' . $back . '

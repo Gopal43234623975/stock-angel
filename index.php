@@ -52,11 +52,11 @@ $lock = $overlay !== '' || ($page === 'admin' && getv('menu') === '1');
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#f4f6fb" />
   <title>Stock Angel</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 3 L45 42 H3 Z' fill='%233d6bff'/%3E%3Cpath d='M24 16 L36 40 H12 Z' fill='white'/%3E%3C/svg%3E" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 94 73'%3E%3Cpath d='M48.2 7.2 L81.6 65.4' fill='none' stroke='%230b5ef4' stroke-width='23.2' stroke-linecap='round'/%3E%3Cpath d='M29.2 30.4 L42.4 49.2 H16.1 Z' fill='%230b5ef4'/%3E%3Cpath d='M13.1 53.6 L26.4 71.4 H0.8 Z' fill='%230b5ef4'/%3E%3Cpath d='M42.3 53.2 L56.2 71.4 H28.6 Z' fill='%230b5ef4'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="src/styles.css?v=26" />
+  <link rel="stylesheet" href="src/styles.css?v=27" />
 </head>
 <body class="<?php echo $lock ? 'lock' : ''; ?>" data-sounds="<?php echo !empty($state['sounds']) ? '1' : '0'; ?>">
   <?php if ($isAuth): ?>

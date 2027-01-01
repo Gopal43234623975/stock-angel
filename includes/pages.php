@@ -688,7 +688,7 @@ function page_admin() {
   $body = $views[$view] ?? $views['dashboard'];
   $menuLink = $menuOpen ? url('admin', ['view' => $view]) : url('admin', ['view' => $view, 'menu' => '1']);
   return '<div class="head"><div class="head-row">
-      <div class="brand">' . logo(32) . '<div><b>Stock Angel</b><small>Admin Panel</small></div></div>
+      <div class="brand">' . logo(32) . '<div><b>Stock <em>Angel</em></b><small>Admin Panel</small></div></div>
       <a class="icon-btn" href="' . h($menuLink) . '" aria-label="Menu">' . icon('menu') . '</a>
     </div></div>
     <main class="page">' . $body . '</main>' . $menu;

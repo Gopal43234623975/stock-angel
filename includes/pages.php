@@ -486,17 +486,14 @@ function page_support() {
     $grid .= '<a href="' . h(url('ticket', ['topic' => $label])) . '"><span class="ico">' . icon($ic) . '</span><span>' . h($label) . '</span><span class="chev">' . icon('chev') . '</span></a>';
   }
   $tickets = '';
-  foreach ($state['tickets'] as $ticket) {
-    $tickets .= '<a class="hist" href="' . h(url('thread')) . '" style="width:100%;text-align:left"><div><h3>' . h($ticket['topic']) . ' <span class="pill up">' . h($ticket['status']) . '</span></h3><p>' . h($ticket['topic']) . '</p><p>' . h($ticket['id']) . ' · ' . h($ticket['date']) . '</p></div><span class="chev">' . icon('chev') . '</span></a>';
+  foreach (ticket_for_phone((string)($state['profile']['phone'] ?? '')) as $ticket) {
+    $tickets .= '<a class="hist" href="' . h(url('thread', ['id' => $ticket['id']])) . '" style="width:100%;text-align:left"><div><h3>' . h($ticket['topic']) . ' <span class="pill up">' . h($ticket['status']) . '</span></h3><p>' . h($ticket['topic']) . '</p><p>' . h($ticket['id']) . ' · ' . h($ticket['date']) . '</p></div><span class="chev">' . icon('chev') . '</span></a>';
   }
   return topbar(['back' => 'profile', 'title' => 'Support']) . '
     <main class="page with-nav">
       <h2 class="section-title">Raise a Ticket</h2>
       <div class="support-grid">' . $grid . '</div>
-      <form method="post" action="index.php">
-        <input type="hidden" name="action" value="telegram" />
-        <button class="telegram" type="submit">' . icon('send') . ' Telegram support</button>
-      </form>
+      <a class="telegram" href="' . h(telegram_support_url()) . '" target="_blank" rel="noreferrer">' . icon('send') . ' Telegram support</a>
       <h2 class="section-title">My Tickets</h2>
       ' . $tickets . '
     </main>' . nav('support');
@@ -517,10 +514,24 @@ function page_ticket() {
 }
 
 function page_thread() {
-  return topbar(['back' => 'support', 'title' => 'Deposit problem']) . '
+  $state = app_state();
+  $ticket = ticket_get(getv('id'), (string)($state['profile']['phone'] ?? ''));
+  if (!$ticket) {
+    return topbar(['back' => 'support', 'title' => 'Support']) . '
+      <main class="page with-nav"><div class="thread"><p>Ticket not found.</p></div></main>' . nav('thread');
+  }
+  $replies = '';
+  foreach ($ticket['replies'] as $reply) {
+    $when = !empty($reply['created_at']) ? date('d M Y \a\t h:i A', (int)$reply['created_at']) : 'Replied';
+    $replies .= '<div class="thread reply"><small>Support · ' . h($when) . '</small><p>' . h($reply['message'] ?? '') . '</p></div>';
+  }
+  if ($replies === '') {
+    $replies = '<div class="thread reply"><small>Support</small><p>No reply yet. Support will answer on this ticket.</p></div>';
+  }
+  return topbar(['back' => 'support', 'title' => $ticket['topic']]) . '
     <main class="page with-nav">
-      <div class="thread"><small>#b0159736 · 10 Nov 2026 at 4:53 PM</small><p>My deposit is not showing in the wallet.</p></div>
-      <div class="thread reply"><small>Support · Replied</small><p>Please share the UTR. We are checking this deposit.</p></div>
+      <div class="thread"><small>' . h($ticket['id']) . ' · ' . h($ticket['date']) . '</small><p>' . h($ticket['message']) . '</p></div>
+      ' . $replies . '
     </main>' . nav('thread');
 }
 

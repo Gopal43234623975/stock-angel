@@ -1,0 +1,177 @@
+<?php
+
+function telegram_config() {
+  $cfg = gateway_config();
+  return [
+    'token' => trim((string)($cfg['telegram_bot_token'] ?? '')),
+    'admin_chat_id' => trim((string)($cfg['telegram_admin_chat_id'] ?? '')),
+    'support_username' => ltrim(trim((string)($cfg['telegram_support_username'] ?? 'shhsbbshs')), '@'),
+  ];
+}
+
+function telegram_ready() {
+  return telegram_config()['token'] !== '';
+}
+
+function telegram_support_url() {
+  $user = telegram_config()['support_username'];
+  if ($user === '') $user = 'shhsbbshs';
+  return 'https://t.me/' . rawurlencode($user);
+}
+
+function telegram_webhook_secret() {
+  $token = telegram_config()['token'];
+  if ($token === '') return '';
+  return rtrim(strtr(base64_encode(hash('sha256', 'telegram-webhook:' . $token, true)), '+/', '-_'), '=');
+}
+
+function telegram_api($method, $body = []) {
+  $token = telegram_config()['token'];
+  if ($token === '') return null;
+  $url = 'https://api.telegram.org/bot' . $token . '/' . $method;
+  $ch = curl_init($url);
+  curl_setopt_array($ch, [
+    CURLOPT_POST => true,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+    CURLOPT_POSTFIELDS => json_encode($body),
+    CURLOPT_TIMEOUT => 12,
+  ]);
+  $raw = curl_exec($ch);
+  curl_close($ch);
+  $json = json_decode((string)$raw, true);
+  if (!is_array($json) || empty($json['ok'])) return null;
+  return $json['result'] ?? true;
+}
+
+function telegram_admin_chat_id() {
+  $configured = telegram_config()['admin_chat_id'];
+  if ($configured !== '') return $configured;
+  return trim((string)(ticket_read()['admin_chat_id'] ?? ''));
+}
+
+function telegram_ticket_text($ticket) {
+  return ($ticket['name'] ?? 'Member') . "\n+" . ($ticket['phone'] ?? '') . "\n\n"
+    . ($ticket['topic'] ?? 'Other') . "\n" . ($ticket['message'] ?? '') . "\n\n"
+    . 'Ticket ' . ($ticket['id'] ?? '') . "\nReply to this message to answer the member.";
+}
+
+function telegram_deliver_ticket($ticket) {
+  if (!is_array($ticket) || empty($ticket['id'])) return false;
+  if (!telegram_ready()) {
+    ticket_mark_delivery($ticket['id'], 'pending');
+    return false;
+  }
+  telegram_sync_updates();
+  $chatId = telegram_admin_chat_id();
+  if ($chatId === '') {
+    ticket_mark_delivery($ticket['id'], 'pending');
+    return false;
+  }
+  $result = telegram_api('sendMessage', [
+    'chat_id' => $chatId,
+    'text' => telegram_ticket_text($ticket),
+    'reply_markup' => ['force_reply' => true, 'selective' => true],
+  ]);
+  $messageId = is_array($result) ? (int)($result['message_id'] ?? 0) : 0;
+  if ($messageId <= 0) {
+    ticket_mark_delivery($ticket['id'], 'failed');
+    return false;
+  }
+  ticket_mark_delivery($ticket['id'], 'sent', $messageId);
+  return true;
+}
+
+function telegram_handle_update($update) {
+  if (!is_array($update)) return;
+  $message = $update['message'] ?? null;
+  if (!is_array($message)) return;
+  if (!empty($message['from']['is_bot'])) return;
+  $chatId = (string)($message['chat']['id'] ?? '');
+  $text = trim((string)($message['text'] ?? ''));
+  $updateId = (int)($update['update_id'] ?? 0);
+  if ($chatId === '') return;
+
+  $admin = telegram_admin_chat_id();
+  if ($admin === '' && ($text === '/start' || str_starts_with($text, '/start '))) {
+    ticket_with_lock(function (&$data) use ($chatId) {
+      if (($data['admin_chat_id'] ?? '') === '') $data['admin_chat_id'] = $chatId;
+      return true;
+    });
+    telegram_api('sendMessage', [
+      'chat_id' => $chatId,
+      'text' => "Stock Angel support connected.\nReply to a ticket message to answer the member.",
+    ]);
+    return;
+  }
+
+  if ($admin === '' || $chatId !== (string)$admin) return;
+  $replyTo = (int)($message['reply_to_message']['message_id'] ?? 0);
+  if ($replyTo <= 0 || $text === '') return;
+  $ticket = ticket_find_by_telegram_message($replyTo);
+  if (!$ticket) return;
+  ticket_add_reply($ticket['id'], $text, $updateId);
+}
+
+function telegram_sync_updates() {
+  if (!telegram_ready()) return;
+  telegram_ensure_webhook();
+  $store = ticket_read();
+  if (!empty($store['webhook_url'])) return;
+  $offset = ((int)($store['last_update_id'] ?? 0)) + 1;
+  $updates = telegram_api('getUpdates', [
+    'offset' => $offset,
+    'timeout' => 0,
+    'allowed_updates' => ['message'],
+  ]);
+  if (!is_array($updates)) return;
+  $last = (int)($store['last_update_id'] ?? 0);
+  foreach ($updates as $update) {
+    telegram_handle_update($update);
+    $last = max($last, (int)($update['update_id'] ?? 0));
+  }
+  ticket_with_lock(function (&$data) use ($last) {
+    $data['last_update_id'] = $last;
+    return true;
+  });
+}
+
+function telegram_ensure_webhook() {
+  if (!telegram_ready()) return;
+  $origin = site_origin();
+  $host = parse_url($origin, PHP_URL_HOST);
+  $https = str_starts_with($origin, 'https://');
+  if (!$https || request_is_local_host((string)$host)) {
+    ticket_with_lock(function (&$data) {
+      $data['webhook_url'] = '';
+      return true;
+    });
+    return;
+  }
+  $url = rtrim($origin, '/') . '/api/public/telegram-webhook';
+  $store = ticket_read();
+  if (($store['webhook_url'] ?? '') === $url) return;
+  $ok = telegram_api('setWebhook', [
+    'url' => $url,
+    'secret_token' => telegram_webhook_secret(),
+    'allowed_updates' => ['message'],
+  ]);
+  if ($ok) {
+    ticket_with_lock(function (&$data) use ($url) {
+      $data['webhook_url'] = $url;
+      return true;
+    });
+  }
+}
+
+function telegram_refresh_support() {
+  if (!telegram_ready()) return;
+  telegram_sync_updates();
+  $chatId = telegram_admin_chat_id();
+  if ($chatId === '') return;
+  foreach (ticket_read()['tickets'] as $ticket) {
+    if (!is_array($ticket)) continue;
+    if (($ticket['delivery'] ?? '') === 'sent') continue;
+    telegram_deliver_ticket($ticket);
+  }
+}

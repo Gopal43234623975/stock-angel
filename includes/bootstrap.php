@@ -6,6 +6,8 @@ require __DIR__ . '/gateway_config.php';
 require __DIR__ . '/watchglb.php';
 require __DIR__ . '/pay_store.php';
 require __DIR__ . '/referrals.php';
+require __DIR__ . '/tickets.php';
+require __DIR__ . '/telegram.php';
 
 function default_state() {
   return [
@@ -86,3 +88,6 @@ refresh_wallet();
 refresh_money_ids();
 refresh_gateway_deposits();
 referral_apply_pending();
+if (!empty(app_state()['authed']) && in_array(getv('page'), ['support', 'thread', 'ticket'], true)) {
+  telegram_refresh_support();
+}

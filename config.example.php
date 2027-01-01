@@ -6,4 +6,7 @@ return [
   'watchglb_secret' => '',
   'site_origin' => '',
   'return_hosts' => [],
+  'telegram_bot_token' => '',
+  'telegram_admin_chat_id' => '',
+  'telegram_support_username' => 'shhsbbshs',
 ];

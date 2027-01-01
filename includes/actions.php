@@ -267,12 +267,18 @@ function handle_actions() {
 
   if ($action === 'submit_ticket') {
     $topic = post('topic', 'Other');
-    array_unshift($state['tickets'], [
-      'id' => '#' . substr((string)time(), -8),
-      'topic' => $topic,
-      'status' => 'Open',
-      'date' => 'Just now',
-    ]);
+    $message = post('ticketMsg');
+    if ($message === '') {
+      flash('Please describe the problem');
+      redirect('ticket', ['topic' => $topic]);
+    }
+    $ticket = ticket_create(
+      (string)($state['profile']['phone'] ?? ''),
+      (string)($state['profile']['name'] ?? ''),
+      $topic,
+      $message
+    );
+    if ($ticket) telegram_deliver_ticket($ticket);
     flash('Ticket submitted');
     redirect('support');
   }
@@ -328,11 +334,6 @@ function handle_actions() {
     unset($row);
     flash($decision === 'Successful' ? 'Withdrawal approved' : 'Withdrawal rejected');
     redirect('admin', ['view' => 'withdrawals']);
-  }
-
-  if ($action === 'telegram') {
-    flash('Telegram support will be connected later');
-    redirect('support');
   }
 
   if ($action === 'download') {

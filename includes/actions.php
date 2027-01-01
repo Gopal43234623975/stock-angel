@@ -18,14 +18,24 @@ function handle_actions() {
   }
 
   if ($action === 'send_otp') {
-    $name = post('regName');
-    $phone = users_phone(post('regMobile'));
-    register_draft_save($name, $phone);
+    $fields = register_form_fields();
+    register_draft_save($fields);
+    $phone = users_phone($fields['phone']);
+    $errors = [];
+    if (!users_valid_phone($phone)) $errors['phone'] = 'Number galat aa raha hai';
+    elseif (users_get($phone)) $errors['phone'] = 'Yeh number pehle se registered hai. Please login';
+    if ($errors) {
+      $state['otp_sent'] = false;
+      register_fail($errors);
+    }
     $sent = otp_issue($phone);
     if (empty($sent['ok'])) {
       $state['otp_sent'] = false;
-      flash($sent['error'] ?? 'OTP could not be sent');
-      redirect('register');
+      $message = $sent['error'] ?? 'OTP could not be sent';
+      if (stripos($message, 'mobile') !== false || stripos($message, 'number') !== false) {
+        register_fail(['phone' => 'Number galat aa raha hai']);
+      }
+      register_fail(['otp' => $message]);
     }
     $state['otp_sent'] = true;
     flash('OTP sent');
@@ -33,41 +43,29 @@ function handle_actions() {
   }
 
   if ($action === 'register') {
-    $name = post('regName');
-    $phone = users_phone(post('regMobile'));
-    register_draft_save($name, $phone);
-    if ($name === '') {
-      flash('Enter your full name');
-      redirect('register');
-    }
-    if (!users_valid_phone($phone)) {
-      flash('Enter a valid 10-digit mobile number');
-      redirect('register');
-    }
-    if (users_get($phone)) {
-      flash('This number is already registered. Please login');
-      redirect('login');
-    }
-    if (post('agree') !== '1') {
-      flash('Please agree to the Terms & Conditions');
-      redirect('register');
-    }
-    if (post('regPass') === '' || post('regPass') !== post('regPass2')) {
-      flash(post('regPass') === '' ? 'Create a password' : 'Passwords do not match');
-      redirect('register');
-    }
-    $otpCheck = otp_verify($phone, post('regOtp'));
+    $fields = register_form_fields();
+    register_draft_save($fields);
+    $name = trim((string)$fields['name']);
+    $phone = users_phone($fields['phone']);
+    $errors = [];
+    if ($name === '') $errors['name'] = 'Apna full name likho';
+    if (!users_valid_phone($phone)) $errors['phone'] = 'Number galat aa raha hai';
+    elseif (users_get($phone)) $errors['phone'] = 'Yeh number pehle se registered hai. Please login';
+    if (post('agree') !== '1') $errors['agree'] = 'Terms & Conditions agree karo';
+    if ($fields['pass'] === '') $errors['pass'] = 'Password daalo';
+    elseif ($fields['pass'] !== $fields['pass2']) $errors['pass2'] = 'Create password aur confirm password same hone chahiye';
+    if ($fields['otp'] === '') $errors['otp'] = 'OTP daalo';
+    if ($errors) register_fail($errors);
+    $otpCheck = otp_verify($phone, $fields['otp']);
     if (empty($otpCheck['ok'])) {
-      flash($otpCheck['error'] ?? 'Wrong OTP');
-      redirect('register');
+      register_fail(['otp' => $otpCheck['error'] ?? 'OTP galat hai']);
     }
-    if (!users_create($name, $phone, post('regPass'))) {
-      flash('This number is already registered. Please login');
-      redirect('login');
+    if (!users_create($name, $phone, $fields['pass'])) {
+      register_fail(['phone' => 'Yeh number pehle se registered hai. Please login']);
     }
     $user = users_get($phone);
     $_SESSION['sa'] = users_login_state($user ?: ['name' => $name, 'phone' => $phone, 'app' => member_state($name, $phone)]);
-    unset($_SESSION['reg_draft']);
+    unset($_SESSION['reg_draft'], $_SESSION['reg_errors']);
     referral_bind_user($phone, $name);
     redirect('home');
   }

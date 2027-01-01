@@ -86,7 +86,7 @@ function member_state($name, $phone) {
 function users_create($name, $phone, $password) {
   $phone = users_phone($phone);
   $name = trim((string)$name);
-  if ($name === '' || !users_valid_phone($phone) || strlen((string)$password) < 4) return false;
+  if ($name === '' || !users_valid_phone($phone) || (string)$password === '') return false;
   return (bool)users_with_lock(function (&$data) use ($name, $phone, $password) {
     if (isset($data['users'][$phone])) return false;
     $data['users'][$phone] = [
@@ -164,12 +164,44 @@ function register_draft() {
   return [
     'name' => trim((string)($draft['name'] ?? '')),
     'phone' => users_phone($draft['phone'] ?? ''),
+    'otp' => preg_replace('/\D+/', '', (string)($draft['otp'] ?? '')),
+    'pass' => (string)($draft['pass'] ?? ''),
+    'pass2' => (string)($draft['pass2'] ?? ''),
   ];
 }
 
-function register_draft_save($name, $phone) {
+function register_draft_save($fields = []) {
   $_SESSION['reg_draft'] = [
-    'name' => trim((string)$name),
-    'phone' => users_phone($phone),
+    'name' => trim((string)($fields['name'] ?? '')),
+    'phone' => users_phone($fields['phone'] ?? ''),
+    'otp' => preg_replace('/\D+/', '', (string)($fields['otp'] ?? '')),
+    'pass' => (string)($fields['pass'] ?? ''),
+    'pass2' => (string)($fields['pass2'] ?? ''),
   ];
+}
+
+function register_form_fields() {
+  return [
+    'name' => post('regName'),
+    'phone' => post('regMobile'),
+    'otp' => post('regOtp'),
+    'pass' => post('regPass'),
+    'pass2' => post('regPass2'),
+  ];
+}
+
+function register_errors() {
+  $errors = $_SESSION['reg_errors'] ?? [];
+  unset($_SESSION['reg_errors']);
+  return is_array($errors) ? $errors : [];
+}
+
+function register_fail($errors) {
+  $_SESSION['reg_errors'] = is_array($errors) ? $errors : [];
+  redirect('register');
+}
+
+function field_error($errors, $key) {
+  $message = trim((string)($errors[$key] ?? ''));
+  return $message === '' ? '' : '<p class="field-error">' . h($message) . '</p>';
 }

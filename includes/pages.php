@@ -81,6 +81,7 @@ function page_login() {
 function page_register() {
   $state = app_state();
   $draft = register_draft();
+  $errors = register_errors();
   return '<div class="frame"><div class="auth">
     <div class="reg-head">
       <div class="brand-stack">' . logo(36) . '<span>Stock<br><em>Angel</em></span></div>
@@ -89,19 +90,23 @@ function page_register() {
     <form method="post" action="index.php">
       <label>Full Name</label>
       ' . input_row('regName', 'Full Name', 'user', 'text', $draft['name']) . '
+      ' . field_error($errors, 'name') . '
       <label>Mobile Number</label>
       ' . input_row('regMobile', 'Mobile Number', 'phone', 'tel', $draft['phone']) . '
+      ' . field_error($errors, 'phone') . '
       <label>OTP</label>
       <div class="input">
         <span class="lead">' . icon('key') . '</span>
-        <input name="regOtp" inputmode="numeric" placeholder="6-digit OTP" />
+        <input name="regOtp" inputmode="numeric" placeholder="6-digit OTP" value="' . h($draft['otp']) . '" />
         <button class="otp-btn" type="submit" name="action" value="send_otp">' . ($state['otp_sent'] ? 'Sent' : 'Send OTP') . '</button>
       </div>
+      ' . field_error($errors, 'otp') . '
       <div class="split">
-        <div><label>Create Password</label>' . input_row('regPass', 'Create', 'lock', 'password') . '</div>
-        <div><label>Confirm Password</label>' . input_row('regPass2', 'Confirm', 'lock', 'password') . '</div>
+        <div><label>Create Password</label>' . input_row('regPass', 'Create', 'lock', 'password', $draft['pass']) . field_error($errors, 'pass') . '</div>
+        <div><label>Confirm Password</label>' . input_row('regPass2', 'Confirm', 'lock', 'password', $draft['pass2']) . field_error($errors, 'pass2') . '</div>
       </div>
       <label class="agree"><input type="checkbox" name="agree" value="1" checked /> I agree to <a class="linkish" href="' . h(url('terms')) . '">Terms & Conditions</a></label>
+      ' . field_error($errors, 'agree') . '
       <button class="btn" type="submit" name="action" value="register">Register ›</button>
     </form>
     <hr class="rule" />

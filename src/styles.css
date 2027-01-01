@@ -248,6 +248,7 @@ label { display: block; font-weight: 700; font-size: 14px; margin: 14px 0 8px; }
 .brand-stack { display: flex; align-items: center; gap: 8px; }
 .brand-stack span { font-weight: 800; line-height: 1.05; }
 .brand-stack em { color: var(--blue); font-style: normal; }
+.field-error { color: #ef4444; font-size: 12px; font-weight: 600; margin: 6px 0 0; }
 .rule { border: 0; border-top: 1px solid var(--line); margin: 22px 0 8px; }
 
 .banner-slider {

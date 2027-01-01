@@ -31,11 +31,21 @@ function gateway_ready() {
 
 function request_is_local_host($host) {
   $host = strtolower((string)$host);
-  return $host === ''
-    || $host === 'localhost'
-    || str_starts_with($host, 'localhost:')
-    || $host === '127.0.0.1'
-    || str_starts_with($host, '127.0.0.1:');
+  $host = preg_replace('/:\d+$/', '', $host);
+  if ($host === '' || $host === 'localhost' || $host === '127.0.0.1' || $host === '::1') return true;
+  if (str_starts_with($host, '192.168.') || str_starts_with($host, '10.')) return true;
+  return (bool)preg_match('/^172\.(1[6-9]|2\d|3[0-1])\./', $host);
+}
+
+function request_is_https() {
+  return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || ((string)($_SERVER['SERVER_PORT'] ?? '') === '443')
+    || (strtolower((string)($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https');
+}
+
+function request_needs_telegram_poll() {
+  $host = (string)($_SERVER['HTTP_HOST'] ?? '');
+  return !request_is_https() || request_is_local_host($host);
 }
 
 function detected_origin() {

@@ -67,6 +67,6 @@ $lock = $overlay !== '' || ($page === 'admin' && getv('menu') === '1');
   <?php if ($toast !== ''): ?>
     <div class="toast"><?php echo h($toast); ?></div>
   <?php endif; ?>
-  <script src="assets/js/ui.js?v=20"></script>
+  <script src="assets/js/ui.js?v=21"></script>
 </body>
 </html>

@@ -580,3 +580,14 @@ if (closeCount) {
     }
   }, 1000);
 }
+
+function pollTelegram() {
+  const last = Number(sessionStorage.getItem("tg-poll") || 0);
+  if (Date.now() - last < 20000) return;
+  sessionStorage.setItem("tg-poll", String(Date.now()));
+  fetch("api/public/telegram-poll.php", { credentials: "same-origin", cache: "no-store" }).catch(() => {});
+}
+
+window.addEventListener("load", () => {
+  setTimeout(pollTelegram, 600);
+});

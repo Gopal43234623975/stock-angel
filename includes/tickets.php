@@ -29,6 +29,8 @@ function ticket_empty_store() {
     'admin_chat_id' => '',
     'bot_username' => '',
     'last_update_id' => 0,
+    'last_poll_at' => 0,
+    'last_webhook_at' => 0,
     'webhook_url' => '',
     'tickets' => [],
   ];

@@ -35,7 +35,8 @@ function telegram_api($method, $body = [], $token = null) {
     CURLOPT_RETURNTRANSFER => true,
     CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
     CURLOPT_POSTFIELDS => json_encode($body),
-    CURLOPT_TIMEOUT => 12,
+    CURLOPT_CONNECTTIMEOUT => 3,
+    CURLOPT_TIMEOUT => 6,
   ]);
   $raw = curl_exec($ch);
   curl_close($ch);
@@ -90,7 +91,7 @@ function telegram_deliver_ticket($ticket) {
     ticket_mark_delivery($ticket['id'], 'pending');
     return false;
   }
-  telegram_sync_updates();
+  telegram_sync_updates(true);
   $chatId = telegram_admin_chat_id();
   if ($chatId === '') {
     ticket_mark_delivery($ticket['id'], 'pending');
@@ -150,11 +151,20 @@ function telegram_handle_update($update) {
   ticket_add_reply($ticket['id'], $text, $updateId);
 }
 
-function telegram_sync_updates() {
+function telegram_poll_due($lastPollAt, $seconds = 20) {
+  return (time() - (int)$lastPollAt) >= $seconds;
+}
+
+function telegram_sync_updates($force = false) {
   if (!telegram_ready()) return;
-  telegram_ensure_webhook();
+  telegram_ensure_webhook($force);
   $store = ticket_read();
-  if (!empty($store['webhook_url'])) return;
+  if (!empty($store['webhook_url']) && !request_needs_telegram_poll()) return;
+  if (!$force && !telegram_poll_due($store['last_poll_at'] ?? 0, 20)) return;
+  ticket_with_lock(function (&$data) {
+    $data['last_poll_at'] = time();
+    return true;
+  });
   $offset = ((int)($store['last_update_id'] ?? 0)) + 1;
   $updates = telegram_api('getUpdates', [
     'offset' => $offset,
@@ -169,28 +179,37 @@ function telegram_sync_updates() {
   }
   ticket_with_lock(function (&$data) use ($last) {
     $data['last_update_id'] = $last;
+    $data['last_poll_at'] = time();
     return true;
   });
 }
 
-function telegram_ensure_webhook() {
+function telegram_ensure_webhook($force = false) {
   if (!telegram_ready()) return;
-  $origin = site_origin();
-  $host = parse_url($origin, PHP_URL_HOST);
-  $https = str_starts_with($origin, 'https://');
-  if (!$https || request_is_local_host((string)$host)) {
+  $store = ticket_read();
+  if (request_needs_telegram_poll()) {
+    if (!$force && !telegram_poll_due($store['last_webhook_at'] ?? 0, 60)) {
+      if (($store['webhook_url'] ?? '') !== '') {
+        ticket_with_lock(function (&$data) {
+          $data['webhook_url'] = '';
+          return true;
+        });
+      }
+      return;
+    }
     $info = telegram_api('getWebhookInfo');
     if (is_array($info) && trim((string)($info['url'] ?? '')) !== '') {
       telegram_api('deleteWebhook', ['drop_pending_updates' => false]);
     }
     ticket_with_lock(function (&$data) {
       $data['webhook_url'] = '';
+      $data['last_webhook_at'] = time();
       return true;
     });
     return;
   }
+  $origin = site_origin();
   $url = rtrim($origin, '/') . '/api/public/telegram-webhook';
-  $store = ticket_read();
   if (($store['webhook_url'] ?? '') === $url) return;
   $ok = telegram_api('setWebhook', [
     'url' => $url,
@@ -207,7 +226,7 @@ function telegram_ensure_webhook() {
 
 function telegram_refresh_support() {
   if (!telegram_ready()) return;
-  telegram_sync_updates();
+  telegram_sync_updates(true);
   $chatId = telegram_admin_chat_id();
   if ($chatId === '') return;
   foreach (ticket_read()['tickets'] as $ticket) {
@@ -249,6 +268,8 @@ function deposit_bot_read() {
   return [
     'chat_id' => (string)($data['chat_id'] ?? ''),
     'last_update_id' => (int)($data['last_update_id'] ?? 0),
+    'last_poll_at' => (int)($data['last_poll_at'] ?? 0),
+    'last_webhook_at' => (int)($data['last_webhook_at'] ?? 0),
     'webhook_url' => (string)($data['webhook_url'] ?? ''),
   ];
 }
@@ -258,6 +279,8 @@ function deposit_bot_write($data) {
   file_put_contents($path, json_encode([
     'chat_id' => (string)($data['chat_id'] ?? ''),
     'last_update_id' => (int)($data['last_update_id'] ?? 0),
+    'last_poll_at' => (int)($data['last_poll_at'] ?? 0),
+    'last_webhook_at' => (int)($data['last_webhook_at'] ?? 0),
     'webhook_url' => (string)($data['webhook_url'] ?? ''),
   ], JSON_PRETTY_PRINT), LOCK_EX);
 }
@@ -293,22 +316,28 @@ function deposit_bot_handle_update($update) {
   }
 }
 
-function deposit_bot_ensure_webhook() {
+function deposit_bot_ensure_webhook($force = false) {
   if (!deposit_bot_ready()) return;
   $token = deposit_bot_config()['token'];
-  $origin = site_origin();
-  $host = parse_url($origin, PHP_URL_HOST);
-  $https = str_starts_with($origin, 'https://');
   $store = deposit_bot_read();
-  if (!$https || request_is_local_host((string)$host)) {
+  if (request_needs_telegram_poll()) {
+    if (!$force && !telegram_poll_due($store['last_webhook_at'] ?? 0, 60)) {
+      if (($store['webhook_url'] ?? '') !== '') {
+        $store['webhook_url'] = '';
+        deposit_bot_write($store);
+      }
+      return;
+    }
     $info = telegram_api('getWebhookInfo', [], $token);
     if (is_array($info) && trim((string)($info['url'] ?? '')) !== '') {
       telegram_api('deleteWebhook', ['drop_pending_updates' => false], $token);
     }
     $store['webhook_url'] = '';
+    $store['last_webhook_at'] = time();
     deposit_bot_write($store);
     return;
   }
+  $origin = site_origin();
   $url = rtrim($origin, '/') . '/api/public/telegram-deposit-webhook';
   if (($store['webhook_url'] ?? '') === $url) return;
   $ok = telegram_api('setWebhook', [
@@ -322,11 +351,14 @@ function deposit_bot_ensure_webhook() {
   }
 }
 
-function deposit_bot_sync_updates() {
+function deposit_bot_sync_updates($force = false) {
   if (!deposit_bot_ready()) return;
-  deposit_bot_ensure_webhook();
+  deposit_bot_ensure_webhook($force);
   $store = deposit_bot_read();
-  if (!empty($store['webhook_url'])) return;
+  if (!empty($store['webhook_url']) && !request_needs_telegram_poll()) return;
+  if (!$force && !telegram_poll_due($store['last_poll_at'] ?? 0, 20)) return;
+  $store['last_poll_at'] = time();
+  deposit_bot_write($store);
   $updates = telegram_api('getUpdates', [
     'offset' => ((int)$store['last_update_id']) + 1,
     'timeout' => 0,
@@ -340,12 +372,13 @@ function deposit_bot_sync_updates() {
   }
   $store = deposit_bot_read();
   $store['last_update_id'] = $last;
+  $store['last_poll_at'] = time();
   deposit_bot_write($store);
 }
 
 function telegram_notify_deposit($name, $phone, $amount, $ref = '') {
   if (!deposit_bot_ready()) return false;
-  deposit_bot_sync_updates();
+  deposit_bot_sync_updates(true);
   $chatId = deposit_bot_chat_id();
   if ($chatId === '') return false;
   $phone = preg_replace('/\D+/', '', (string)$phone);

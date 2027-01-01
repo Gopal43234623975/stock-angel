@@ -11,3 +11,4 @@ data/deposit_bot.json
 data/users.json
 data/otp.json
 data/kyc-shots/
+data/admin_settings.json

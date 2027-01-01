@@ -11,6 +11,8 @@ require __DIR__ . '/telegram.php';
 require __DIR__ . '/users.php';
 require __DIR__ . '/ninza.php';
 require __DIR__ . '/kyc.php';
+require __DIR__ . '/admin.php';
+require __DIR__ . '/admin_pages.php';
 
 function default_state() {
   return [
@@ -51,6 +53,10 @@ if (!isset($_SESSION['sa']) || !is_array($_SESSION['sa'])) {
 }
 
 users_guard_session();
+users_reload_from_store();
+register_shutdown_function(function () {
+  if (!empty($_SESSION['sa']['authed'])) users_save_state($_SESSION['sa']);
+});
 
 function &app_state() {
   return $_SESSION['sa'];

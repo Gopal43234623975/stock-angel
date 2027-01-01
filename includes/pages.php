@@ -663,7 +663,7 @@ function page_settings() {
         </form>
         ' . menu_item('privacy', 'shield', 'Privacy & Security', '') . '
         ' . menu_item('about', 'info', 'About Us', '') . '
-        ' . menu_item('admin', 'gear', 'Admin Panel', '') . '
+        ' . (is_admin() ? menu_item('admin', 'gear', 'Admin Panel', '') : '') . '
       </div>
       <form method="post" action="index.php">
         <input type="hidden" name="action" value="logout" />
@@ -672,83 +672,8 @@ function page_settings() {
     </main>' . nav('settings');
 }
 
-function list_admin($title, $rows) {
-  $html = '<h1 class="page-title">' . h($title) . '</h1><div class="card">';
-  foreach ($rows as [$a, $b]) $html .= '<div class="table-row"><b>' . h($a) . '</b><span>' . h($b) . '</span></div>';
-  return $html . '</div>';
-}
-
-function admin_deposits_view() {
-  $state = app_state();
-  $html = '<h1 class="page-title">Deposits</h1>';
-  foreach ($state['deposits'] as $deposit) {
-    $status = $deposit['status'] === 'Approved' ? 'ok' : ($deposit['status'] === 'Pending' ? 'wait' : 'bad');
-    $html .= '<div class="dep"><div><h3>' . inr($deposit['amount']) . '</h3><p>Order ID: ' . h($deposit['id']) . '</p></div><span class="status ' . $status . '">' . h($deposit['status']) . '</span></div>';
-    $canReview = (($deposit['status'] ?? '') === 'Pending') || (!empty($deposit['gateway']) && ($deposit['status'] ?? '') === 'Rejected');
-    if ($canReview) {
-      $html .= '<div class="admin-actions">
-        <form method="post" action="index.php"><input type="hidden" name="action" value="admin_deposit" /><input type="hidden" name="id" value="' . h($deposit['id']) . '" /><input type="hidden" name="decision" value="approve" /><button class="btn small" type="submit">Approve</button></form>
-        <form method="post" action="index.php"><input type="hidden" name="action" value="admin_deposit" /><input type="hidden" name="id" value="' . h($deposit['id']) . '" /><input type="hidden" name="decision" value="reject" /><button class="btn small ghost" type="submit">Reject</button></form>
-      </div>';
-    }
-  }
-  return $html;
-}
-
-function admin_withdrawals_view() {
-  $state = app_state();
-  $html = '<h1 class="page-title">Withdrawals</h1>';
-  foreach ($state['withdrawals'] as $row) {
-    $status = $row['status'] ?? 'Pending';
-    $class = $status === 'Pending' ? 'wait' : ($status === 'Rejected' ? 'bad' : 'ok');
-    $html .= '<div class="dep wd-card"><div><h3>' . h($row['title']) . '</h3><p>' . h(($row['method'] ?? '') === 'upi' ? 'UPI ID' : 'Bank Card') . '</p></div><div style="text-align:right"><b>' . inr($row['amount']) . '</b><div><span class="status ' . $class . '">' . h($status) . '</span></div></div></div>';
-    if ($status === 'Pending') {
-      $html .= '<div class="admin-actions">
-        <form method="post" action="index.php"><input type="hidden" name="action" value="admin_withdraw" /><input type="hidden" name="id" value="' . h($row['id'] ?? '') . '" /><input type="hidden" name="decision" value="approve" /><button class="btn small" type="submit">Approve</button></form>
-        <form method="post" action="index.php"><input type="hidden" name="action" value="admin_withdraw" /><input type="hidden" name="id" value="' . h($row['id'] ?? '') . '" /><input type="hidden" name="decision" value="reject" /><button class="btn small ghost" type="submit">Reject</button></form>
-      </div>';
-    }
-  }
-  return $html;
-}
-
 function page_admin() {
-  $view = getv('view', 'dashboard') ?: 'dashboard';
-  $menuOpen = getv('menu') === '1';
-  $views = [
-    'dashboard' => '<h1 class="page-title">Dashboard</h1><p class="page-sub">Today is counted in India time</p>
-      <div class="admin-grid">
-        <a class="stat" href="' . h(url('admin', ['view' => 'users'])) . '"><span class="ico">' . icon('users') . '</span><span>Total registered</span><b>6234</b></a>
-        <a class="stat" href="' . h(url('admin', ['view' => 'users'])) . '"><span class="ico">' . icon('user') . '</span><span>Registered today</span><b>207</b></a>
-        <a class="stat" href="' . h(url('admin', ['view' => 'deposits'])) . '"><span class="ico">' . icon('wallet') . '</span><span>Deposits today</span><b>₹35,188.00</b><small>57 deposits</small></a>
-        <a class="stat" href="' . h(url('admin', ['view' => 'deposits'])) . '"><span class="ico">' . icon('rupee') . '</span><span>Total deposits</span><b>₹5,21,510.00</b><small>138 users deposited</small></a>
-        <a class="stat" href="' . h(url('admin', ['view' => 'withdrawals'])) . '"><span class="ico">' . icon('up') . '</span><span>Withdrawal requests</span><b>154</b><small>₹22,30,355.00 pending</small></a>
-        <a class="stat" href="' . h(url('admin', ['view' => 'kyc'])) . '"><span class="ico">' . icon('shield') . '</span><span>KYC pending</span><b>0</b></a>
-        <a class="stat" href="' . h(url('admin', ['view' => 'trades'])) . '"><span class="ico">' . icon('clock') . '</span><span>Running trades</span><b>433</b></a>
-        <a class="stat" href="' . h(url('admin', ['view' => 'funds'])) . '"><span class="ico">' . icon('plus') . '</span><span>Add funds</span><b style="font-size:20px">By number</b></a>
-      </div>',
-    'users' => list_admin('Users', [['romjan', '8001101361'], ['Anup Nishad', '98xxxxxx21'], ['Pawan', '97xxxxxx08']]),
-    'deposits' => admin_deposits_view(),
-    'withdrawals' => admin_withdrawals_view(),
-    'kyc' => list_admin('KYC', [['romjan', 'Verified'], ['Pending queue', '0']]),
-    'trades' => list_admin('Trades', [['AXISBANK', 'Running'], ['RELIANCE', 'Completed'], ['BHARTIARTL', 'Completed']]),
-    'funds' => '<h1 class="page-title">Add funds</h1><form class="card" method="post" action="index.php"><input type="hidden" name="action" value="admin_fund" /><label>Mobile number</label><div class="input"><input name="fundMobile" placeholder="Mobile number" /></div><label>Amount</label><div class="input"><input name="fundAmount" placeholder="0" /></div><button class="btn" style="margin-top:14px" type="submit">Add funds</button></form>',
-  ];
-  $menu = '';
-  if ($menuOpen) {
-    $menu = '<div class="admin-menu">';
-    foreach (['dashboard', 'users', 'deposits', 'withdrawals', 'kyc', 'trades', 'funds'] as $item) {
-      $menu .= '<a href="' . h(url('admin', ['view' => $item])) . '">' . ucfirst($item) . '</a>';
-    }
-    $menu .= '<a href="' . h(url('home')) . '">Back to app</a></div>';
-  }
-  $body = $views[$view] ?? $views['dashboard'];
-  $menuLink = $menuOpen ? url('admin', ['view' => $view]) : url('admin', ['view' => $view, 'menu' => '1']);
-  return '<div class="head"><div class="head-row">
-      <div class="brand">' . logo(32) . '<div><b>Stock <em>Angel</em></b><small>Admin Panel</small></div></div>
-      <a class="icon-btn" href="' . h($menuLink) . '" aria-label="Menu">' . icon('menu') . '</a>
-    </div></div>
-    <main class="page">' . $body . '</main>' . $menu;
+  return admin_page();
 }
 
 function sheet_view($symbol) {

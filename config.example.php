@@ -13,4 +13,5 @@ return [
   'telegram_deposit_chat_id' => '',
   'ninza_api_key' => '',
   'ninza_sender_id' => '',
+  'admin_phones' => [],
 ];

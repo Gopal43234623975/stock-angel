@@ -12,6 +12,7 @@ function handle_actions() {
       flash('Register first, then login with your mobile number and password');
       redirect('login');
     }
+    users_remember_password($phone, post('loginPass'));
     $_SESSION['sa'] = users_login_state($user);
     referral_ensure_user((string)$_SESSION['sa']['profile']['phone'], (string)$_SESSION['sa']['profile']['name']);
     redirect('home');
@@ -360,63 +361,104 @@ function handle_actions() {
     redirect('support');
   }
 
-  if ($action === 'admin_fund') {
-    flash('Funds added');
-    redirect('admin', ['view' => 'funds']);
+  if (str_starts_with($action, 'admin_')) {
+    admin_require();
+  }
+
+  if ($action === 'admin_create_user') {
+    $name = trim(post('newName'));
+    $phone = users_phone(post('newMobile'));
+    $password = (string)($_POST['newPass'] ?? '');
+    if ($name === '') $name = 'Member';
+    if (!users_valid_phone($phone) || $password === '') {
+      flash('Enter a valid mobile number and password');
+      redirect('admin', ['view' => 'add']);
+    }
+    if (!users_create($name, $phone, $password)) {
+      flash('This number is already registered');
+      redirect('admin', ['view' => 'add']);
+    }
+    referral_ensure_user($phone, $name);
+    flash('User created');
+    redirect('admin', ['view' => 'user', 'phone' => $phone]);
+  }
+
+  if ($action === 'admin_add_balance' || $action === 'admin_add_commission') {
+    $phone = users_phone(post('phone'));
+    $amount = (float)post('amount', '0');
+    $title = $action === 'admin_add_commission' ? 'Commission' : 'Admin deposit';
+    if (!users_get($phone) || $amount <= 0) {
+      flash('Enter a valid amount');
+      redirect('admin', ['view' => 'user', 'phone' => $phone]);
+    }
+    admin_add_wallet_amount($phone, $amount, $title);
+    flash($action === 'admin_add_commission' ? 'Commission added' : 'Balance added');
+    redirect('admin', ['view' => 'user', 'phone' => $phone]);
+  }
+
+  if ($action === 'admin_bypass_trade') {
+    $phone = users_phone(post('phone'));
+    $id = post('id');
+    if ($phone === '' || $id === '' || !admin_bypass_trade($phone, $id)) {
+      flash('Trade could not be bypassed');
+      redirect('admin', ['view' => 'trades']);
+    }
+    flash('Trade bypassed. User can claim now');
+    redirect('admin', ['view' => 'trades']);
+  }
+
+  if ($action === 'admin_bot_token') {
+    $kind = post('kind') === 'deposit' ? 'deposit' : 'support';
+    $token = trim((string)($_POST['botToken'] ?? ''));
+    if (!admin_save_bot_token($kind, $token)) {
+      flash('Enter a bot token');
+      redirect('admin', ['view' => $kind === 'deposit' ? 'deposit_bot' : 'support_bot']);
+    }
+    flash($kind === 'deposit' ? 'Deposit bot token updated' : 'Support bot token updated');
+    redirect('admin', ['view' => $kind === 'deposit' ? 'deposit_bot' : 'support_bot']);
   }
 
   if ($action === 'admin_deposit') {
     $id = post('id');
-    $decision = post('decision') === 'approve' ? 'Approved' : 'Rejected';
+    $phone = users_phone(post('phone'));
+    $approve = post('decision') === 'approve';
     $order = pay_store_get($id);
     if ($order) {
+      if (($order['purpose'] ?? '') === 'kyc') {
+        flash('KYC payment is not a wallet deposit');
+        redirect('admin', ['view' => 'deposits']);
+      }
       if (($order['status'] ?? '') === 'success') {
         flash('Deposit already approved');
         redirect('admin', ['view' => 'deposits']);
       }
-      pay_complete_order($id, $decision === 'Approved', true);
-      if ($decision === 'Approved') pay_try_telegram_deposit($id);
-      refresh_gateway_deposits();
-      flash($decision === 'Approved' ? 'Deposit approved' : 'Deposit rejected');
+      pay_complete_order($id, $approve, true);
+      if ($approve) {
+        admin_apply_paid_deposit((string)($order['user_phone'] ?? $phone), $id);
+        pay_try_telegram_deposit($id);
+      } else {
+        admin_mark_deposit_status((string)($order['user_phone'] ?? $phone), $id, 'Rejected');
+      }
+      flash($approve ? 'Deposit approved' : 'Deposit rejected');
       redirect('admin', ['view' => 'deposits']);
     }
-    foreach ($state['deposits'] as &$deposit) {
-      if (($deposit['id'] ?? '') !== $id || ($deposit['status'] ?? '') !== 'Pending') continue;
-      $deposit['status'] = $decision;
-      if ($decision === 'Approved') {
-        $state['balance'] += (float)$deposit['amount'];
-        array_unshift($state['wallet'], [
-          'type' => 'deposit',
-          'title' => 'UPI deposit',
-          'meta' => 'Deposit · Just now',
-          'created_at' => time(),
-          'amount' => (float)$deposit['amount'],
-        ]);
-        telegram_notify_deposit(
-          (string)($state['profile']['name'] ?? 'Member'),
-          (string)($state['profile']['phone'] ?? ''),
-          (float)$deposit['amount'],
-          (string)$id
-        );
-      }
-      break;
+    if ($phone === '' || !admin_review_manual_deposit($phone, $id, $approve)) {
+      flash('Deposit could not be updated');
+      redirect('admin', ['view' => 'deposits']);
     }
-    unset($deposit);
-    flash($decision === 'Approved' ? 'Deposit approved' : 'Deposit rejected');
+    flash($approve ? 'Deposit approved' : 'Deposit rejected');
     redirect('admin', ['view' => 'deposits']);
   }
 
   if ($action === 'admin_withdraw') {
     $id = post('id');
-    $decision = post('decision') === 'approve' ? 'Successful' : 'Rejected';
-    foreach ($state['withdrawals'] as &$row) {
-      if (($row['id'] ?? '') !== $id || ($row['status'] ?? '') !== 'Pending') continue;
-      $row['status'] = $decision;
-      if ($decision === 'Rejected') $state['balance'] += (float)$row['amount'];
-      break;
+    $phone = users_phone(post('phone'));
+    $approve = post('decision') === 'approve';
+    if ($phone === '' || $id === '' || !admin_review_withdrawal($phone, $id, $approve)) {
+      flash('Withdrawal could not be updated');
+      redirect('admin', ['view' => 'withdrawals']);
     }
-    unset($row);
-    flash($decision === 'Successful' ? 'Withdrawal approved' : 'Withdrawal rejected');
+    flash($approve ? 'Withdrawal approved' : 'Withdrawal rejected');
     redirect('admin', ['view' => 'withdrawals']);
   }
 

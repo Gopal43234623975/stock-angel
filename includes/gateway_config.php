@@ -1,7 +1,8 @@
 <?php
 
-function gateway_config() {
+function gateway_config($reset = false) {
   static $cfg = null;
+  if ($reset) $cfg = null;
   if ($cfg !== null) return $cfg;
   $cfg = [
     'watchglb_mch_id' => '',
@@ -15,13 +16,24 @@ function gateway_config() {
     'telegram_deposit_chat_id' => '',
     'ninza_api_key' => '',
     'ninza_sender_id' => '',
+    'admin_phones' => [],
   ];
   $local = dirname(__DIR__) . '/config.local.php';
   if (is_file($local)) {
     $loaded = require $local;
     if (is_array($loaded)) $cfg = array_merge($cfg, $loaded);
   }
+  $adminFile = dirname(__DIR__, 2) . '/stock-angel-private/admin_settings.json';
+  if (!is_file($adminFile)) $adminFile = dirname(__DIR__) . '/data/admin_settings.json';
+  if (is_file($adminFile)) {
+    $admin = json_decode((string)file_get_contents($adminFile), true);
+    if (is_array($admin)) $cfg = array_merge($cfg, $admin);
+  }
   return $cfg;
+}
+
+function gateway_config_reset() {
+  gateway_config(true);
 }
 
 function gateway_ready() {

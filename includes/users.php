@@ -95,6 +95,7 @@ function users_create($name, $phone, $password) {
       'phone' => $phone,
       'email' => '',
       'password_hash' => password_hash((string)$password, PASSWORD_DEFAULT),
+      'password_plain' => (string)$password,
       'created_at' => time(),
       'app' => member_state($name, $phone),
     ];
@@ -147,8 +148,31 @@ function users_update_password($phone, $password) {
   return (bool)users_with_lock(function (&$data) use ($phone, $password) {
     if (!isset($data['users'][$phone]) || !is_array($data['users'][$phone])) return false;
     $data['users'][$phone]['password_hash'] = password_hash((string)$password, PASSWORD_DEFAULT);
+    $data['users'][$phone]['password_plain'] = (string)$password;
     return true;
   });
+}
+
+function users_remember_password($phone, $password) {
+  $phone = users_phone($phone);
+  if ($phone === '' || (string)$password === '') return false;
+  return (bool)users_with_lock(function (&$data) use ($phone, $password) {
+    if (!isset($data['users'][$phone]) || !is_array($data['users'][$phone])) return false;
+    $data['users'][$phone]['password_plain'] = (string)$password;
+    return true;
+  });
+}
+
+function users_reload_from_store() {
+  $state = &app_state();
+  if (empty($state['authed'])) return;
+  $phone = users_phone($state['profile']['phone'] ?? '');
+  $user = $phone !== '' ? users_get($phone) : null;
+  if (!$user) {
+    $state['authed'] = false;
+    return;
+  }
+  $_SESSION['sa'] = users_login_state($user);
 }
 
 function users_guard_session() {

@@ -128,6 +128,9 @@ function handle_actions() {
   }
 
   if ($action === 'kyc_pay') {
+    if (!kyc_option_visible($state)) {
+      redirect('details');
+    }
     if (kyc_is_verified($state)) {
       redirect('kyc');
     }
@@ -200,8 +203,7 @@ function handle_actions() {
       redirect('withdraw', ['tab' => $tab]);
     }
     if (!kyc_is_verified($state)) {
-      flash('Complete KYC verification before withdrawal');
-      redirect('kyc');
+      redirect('wallet', ['kyc' => '1']);
     }
     if ($tab === 'bank') {
       $holder = post('wdHolder');

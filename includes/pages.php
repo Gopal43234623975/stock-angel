@@ -254,7 +254,7 @@ function page_wallet() {
         <div class="big">' . inr($state['balance']) . '</div>
         <div class="wallet-actions">
           <a class="btn" href="' . h(url('deposit')) . '">' . icon('plus') . ' Add Funds</a>
-          <a class="btn ghost" href="' . h(url('withdraw')) . '">' . icon('up') . ' Withdraw</a>
+          <a class="btn ghost" href="' . h(kyc_is_verified($state) ? url('withdraw') : url('wallet', ['kyc' => '1'])) . '">' . icon('up') . ' Withdraw</a>
         </div>
       </section>
       <h2 class="section-title">History</h2>
@@ -301,6 +301,9 @@ function page_deposit() {
 
 function page_withdraw() {
   $state = app_state();
+  if (!kyc_is_verified($state)) {
+    redirect('wallet', ['kyc' => '1']);
+  }
   $tab = getv('tab', 'bank') === 'upi' ? 'upi' : 'bank';
   $bank = $tab === 'bank';
   $fields = $bank ? '
@@ -355,7 +358,6 @@ function page_profile() {
         ' . menu_item('details', 'user', 'Profile', 'Name, email & password') . '
         ' . menu_item('payout', 'wallet', 'Payout Method', 'Bank details & UPI ID for withdrawals') . '
         ' . menu_item('refer', 'gift', 'Refer & Earn', 'Get 10% when a friend deposits') . '
-        ' . menu_item('kyc', 'shield', 'KYC Verification', '', kyc_status_html()) . '
         <form method="post" action="index.php">
           <input type="hidden" name="action" value="toggle_sound" />
           <input type="hidden" name="back" value="profile" />
@@ -391,7 +393,7 @@ function page_details() {
       </form>
       <div class="menu" style="margin-top:12px">
         ' . menu_item('password', 'key', 'Change Password', '') . '
-        ' . menu_item('kyc', 'shield', 'KYC Verification', '', kyc_status_html()) . '
+        ' . (kyc_option_visible($state) ? menu_item('kyc', 'shield', 'KYC Verification', '', kyc_status_html()) : '') . '
       </div>
     </main>' . nav('details');
 }
@@ -559,9 +561,12 @@ function page_simple($page, $title, $items) {
 
 function page_kyc() {
   $state = app_state();
+  if (!kyc_option_visible($state)) {
+    redirect('details');
+  }
   $kyc = kyc_record($state);
   $status = kyc_status($state);
-  $back = 'profile';
+  $back = 'details';
   if ($status === 'verified') {
     $shots = '';
     foreach (($kyc['selfies'] ?? []) as $i => $file) {
@@ -877,11 +882,27 @@ function modal_profit($symbol, $amount) {
   </div>';
 }
 
+function modal_kyc_required() {
+  $close = h(url('wallet'));
+  return '<div class="overlay">
+    <a class="backdrop" href="' . $close . '" aria-label="Close"></a>
+    <div class="modal kyc-modal">
+      <a class="kyc-modal-x" href="' . $close . '" aria-label="Close">' . icon('close') . '</a>
+      <div class="kyc-modal-icon">' . icon('shield') . '</div>
+      <h2>KYC required</h2>
+      <p>Please complete your KYC first. Once approved, you can withdraw your money easily.</p>
+      <a class="btn" href="' . h(kyc_complete_url()) . '">Complete your KYC →</a>
+      <a class="kyc-modal-later" href="' . $close . '">Not now</a>
+    </div>
+  </div>';
+}
+
 function render_overlay($page) {
   if ($page === 'stocks' && getv('view') !== '') return sheet_view(getv('view'));
   if ($page === 'stocks' && getv('buy') !== '') return sheet_buy(getv('buy'));
   if ($page === 'trades' && getv('success') === '1') return modal_success();
   if ($page === 'trades' && getv('profit') !== '') return modal_profit(getv('profit'), getv('amount'));
+  if ($page === 'wallet' && getv('kyc') === '1' && !kyc_is_verified()) return modal_kyc_required();
   return '';
 }
 

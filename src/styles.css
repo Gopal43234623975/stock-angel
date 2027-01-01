@@ -1608,6 +1608,53 @@ a.banner-slide { display: block; }
 .kyc-shots img { width: 100%; height: 118px; object-fit: cover; border-radius: 12px; }
 .kyc-form { margin-bottom: 24px; }
 .page.kyc-page { padding-bottom: 140px; }
+.kyc-modal {
+  text-align: center;
+  padding: 28px 20px 18px;
+  border-radius: 28px;
+}
+.kyc-modal-x {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 28px;
+  height: 28px;
+  color: #9aa3b5;
+  display: grid;
+  place-items: center;
+}
+.kyc-modal-x .i { width: 18px; height: 18px; }
+.kyc-modal-icon {
+  width: 72px;
+  height: 72px;
+  margin: 6px auto 14px;
+  border-radius: 50%;
+  background: #eaf1ff;
+  color: #3d6bff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 8px 18px rgba(61, 107, 255, 0.16);
+}
+.kyc-modal-icon .i { width: 30px; height: 30px; }
+.kyc-modal h2 {
+  margin: 0 0 8px;
+  color: #171a22;
+  font-size: 24px;
+  letter-spacing: -0.03em;
+}
+.kyc-modal p {
+  margin: 0 8px 18px;
+  color: #8b93a6;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.kyc-modal .btn { margin-bottom: 12px; }
+.kyc-modal-later {
+  display: inline-block;
+  color: #8b93a6;
+  font-weight: 600;
+  padding: 6px 8px 4px;
+}
 .thread { background: #fff; border-radius: 16px; box-shadow: var(--shadow); padding: 12px; margin-bottom: 8px; }
 .thread.reply { background: #eef3ff; }
 .thread small { color: var(--muted); }

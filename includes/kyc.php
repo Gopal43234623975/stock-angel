@@ -29,6 +29,31 @@ function kyc_is_verified($state = null) {
   return kyc_status($state) === 'verified';
 }
 
+function kyc_has_approved_deposit($state = null) {
+  if ($state === null) $state = app_state();
+  foreach (($state['deposits'] ?? []) as $deposit) {
+    if (!is_array($deposit)) continue;
+    if (($deposit['status'] ?? '') === 'Approved') return true;
+  }
+  $phone = (string)($state['profile']['phone'] ?? '');
+  if ($phone === '') return false;
+  foreach (pay_store_all() as $order) {
+    if (!is_array($order)) continue;
+    if ((string)($order['user_phone'] ?? '') !== $phone) continue;
+    if (($order['purpose'] ?? '') === 'kyc') continue;
+    if (($order['status'] ?? '') === 'success') return true;
+  }
+  return false;
+}
+
+function kyc_option_visible($state = null) {
+  return kyc_has_approved_deposit($state) || kyc_is_verified($state);
+}
+
+function kyc_complete_url() {
+  return kyc_option_visible() ? url('kyc') : url('deposit');
+}
+
 function kyc_status_html($state = null) {
   $status = kyc_status($state);
   if ($status === 'verified') {

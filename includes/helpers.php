@@ -89,6 +89,7 @@ function icon($name) {
     'shield' => '<path d="M12 3 5 6v6c0 4.2 2.8 7.2 7 8.5 4.2-1.3 7-4.3 7-8.5V6z"/>',
     'chev' => '<path d="m9 6 6 6-6 6"/>',
     'camera' => '<path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3"/>',
+    'close' => '<path d="M6 6l12 12M18 6 6 18"/>',
     'gift' => '<rect x="4" y="10" width="16" height="10" rx="1"/><path d="M12 10v10M4 14h16M12 10c0-3-4-4-4-1.5S12 10 12 10zm0 0c0-3 4-4 4-1.5S12 10 12 10z"/>',
     'help' => '<circle cx="12" cy="12" r="8"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.7.4-1.4.9-1.4 1.7M12 17h.01"/>',
     'headset' => '<path d="M5 13v-1a7 7 0 0 1 14 0v1"/><rect x="3" y="12" width="4" height="6" rx="1"/><rect x="17" y="12" width="4" height="6" rx="1"/>',

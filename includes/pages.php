@@ -74,7 +74,6 @@ function page_login() {
     </form>
     <hr class="rule" />
     <p class="foot-note">Don\'t have an account? <a class="linkish" href="' . h(url('register')) . '">Register</a></p>
-    <p class="foot-note"><a class="linkish" href="' . h(url('adminlogin')) . '">Admin login</a></p>
     <a class="privacy-line" href="' . h(url('privacy')) . '">' . icon('shield') . ' Privacy & Security</a>
   </div></div>';
 }
@@ -84,7 +83,7 @@ function page_admin_login() {
     <div class="auth-logo">' . logo(64) . '</div>
     <h1>Stock <em>Angel</em></h1>
     <p class="lead-copy">Admin login</p>
-    <form method="post" action="index.php">
+    <form method="post" action="/index.php">
       <input type="hidden" name="action" value="admin_login" />
       <label>Admin ID</label>
       ' . input_row('adminEmail', 'Admin ID', 'user', 'email') . '

@@ -56,7 +56,7 @@ function is_admin($state = null) {
 function admin_require() {
   if (!is_admin()) {
     flash('Admin login required');
-    redirect('adminlogin');
+    redirect_admin();
   }
 }
 

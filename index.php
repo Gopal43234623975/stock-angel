@@ -11,12 +11,12 @@ if ($page === '') {
   $page = $state['authed'] ? 'home' : (getv('ref') !== '' ? 'register' : 'login');
 }
 
-if ($page === 'adminlogin' && is_admin()) {
-  redirect('admin');
+if ($page === 'adminlogin') {
+  redirect_admin();
 }
 
 if ($page === 'admin' && !is_admin()) {
-  redirect('adminlogin');
+  $page = 'adminlogin';
 }
 
 if (!$state['authed'] && !in_array($page, $authPages, true) && !in_array($page, $publicPages, true) && $page !== 'admin') {
@@ -84,7 +84,7 @@ $lock = $overlay !== '' || ($page === 'admin' && getv('menu') === '1');
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="src/styles.css?v=32" />
+  <link rel="stylesheet" href="/src/styles.css?v=32" />
 </head>
 <body class="<?php echo $lock ? 'lock' : ''; ?>" data-sounds="<?php echo !empty($state['sounds']) ? '1' : '0'; ?>">
   <?php if ($isAuth): ?>
@@ -95,6 +95,6 @@ $lock = $overlay !== '' || ($page === 'admin' && getv('menu') === '1');
   <?php if ($toast !== ''): ?>
     <div class="toast"><?php echo h($toast); ?></div>
   <?php endif; ?>
-  <script src="assets/js/ui.js?v=21"></script>
+  <script src="/assets/js/ui.js?v=21"></script>
 </body>
 </html>

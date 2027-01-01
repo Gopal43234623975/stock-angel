@@ -10,15 +10,15 @@ function handle_actions() {
     $password = (string)($_POST['adminPass'] ?? '');
     if (!admin_credentials_ok($email, $password)) {
       flash('Admin ID or password is wrong');
-      redirect('adminlogin');
+      redirect_admin();
     }
     $_SESSION['admin_ok'] = true;
-    redirect('admin');
+    redirect_admin();
   }
 
   if ($action === 'admin_logout') {
     unset($_SESSION['admin_ok']);
-    redirect('adminlogin');
+    redirect_admin();
   }
 
   if ($action === 'login') {

@@ -40,6 +40,20 @@ function redirect($page, $params = []) {
   exit;
 }
 
+function admin_entry_url($params = []) {
+  $query = [];
+  foreach ($params as $key => $value) {
+    if ($value === null || $value === '') continue;
+    $query[$key] = $value;
+  }
+  return '/admin' . ($query ? ('?' . http_build_query($query)) : '');
+}
+
+function redirect_admin($params = []) {
+  header('Location: ' . admin_entry_url($params));
+  exit;
+}
+
 function flash($message) {
   $_SESSION['toast'] = $message;
 }

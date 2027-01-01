@@ -88,6 +88,7 @@ refresh_wallet();
 refresh_money_ids();
 refresh_gateway_deposits();
 referral_apply_pending();
+deposit_bot_sync_updates();
 if (!empty(app_state()['authed']) && in_array(getv('page'), ['support', 'thread', 'ticket'], true)) {
   telegram_refresh_support();
 }

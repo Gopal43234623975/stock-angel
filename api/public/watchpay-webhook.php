@@ -2,6 +2,7 @@
 
 require_once dirname(__DIR__, 2) . '/includes/watchglb.php';
 require_once dirname(__DIR__, 2) . '/includes/pay_store.php';
+require_once dirname(__DIR__, 2) . '/includes/telegram.php';
 
 header('Content-Type: text/plain; charset=UTF-8');
 header('Cache-Control: no-store');
@@ -45,4 +46,7 @@ if ($paidSuccessfully && !watchglb_matches_payment($body, $merchant, (int)$order
 
 $result = pay_complete_order($ref, $paidSuccessfully, false);
 if (empty($result['ok'])) watchpay_plain('fail');
+if ($paidSuccessfully && (($result['order']['status'] ?? '') === 'success' || ($result['reason'] ?? '') === 'already')) {
+  pay_try_telegram_deposit($ref);
+}
 watchpay_plain('success');

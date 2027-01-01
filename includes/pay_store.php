@@ -162,6 +162,9 @@ function refresh_gateway_deposits() {
       });
       referral_record_deposit($phone, (int)$order['amount'], $ref);
     }
+    if (($order['status'] ?? '') === 'success') {
+      pay_try_telegram_deposit($ref);
+    }
   }
 
   $merged = array_values($byId);
@@ -169,4 +172,26 @@ function refresh_gateway_deposits() {
     return ((int)($b['created_at'] ?? 0)) <=> ((int)($a['created_at'] ?? 0));
   });
   $state['deposits'] = $merged;
+}
+
+function pay_try_telegram_deposit($ref) {
+  $order = pay_store_get($ref);
+  if (!is_array($order) || ($order['status'] ?? '') !== 'success' || !empty($order['telegram_notified'])) {
+    return false;
+  }
+  if (!function_exists('telegram_notify_deposit')) {
+    require_once __DIR__ . '/telegram.php';
+  }
+  $sent = telegram_notify_deposit(
+    (string)($order['user_name'] ?? 'Member'),
+    (string)($order['user_phone'] ?? ''),
+    (int)($order['amount'] ?? 0),
+    $ref
+  );
+  if (!$sent) return false;
+  pay_store_update($ref, function ($current) {
+    $current['telegram_notified'] = true;
+    return $current;
+  });
+  return true;
 }

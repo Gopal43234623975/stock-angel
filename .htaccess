@@ -17,6 +17,7 @@ Options -Indexes
   RewriteRule ^data/ - [F,L]
   RewriteRule ^api/public/watchpay-webhook/?$ api/public/watchpay-webhook.php [L]
   RewriteRule ^api/public/telegram-webhook/?$ api/public/telegram-webhook.php [L]
+  RewriteRule ^api/public/telegram-deposit-webhook/?$ api/public/telegram-deposit-webhook.php [L]
   RewriteRule ^api/public/payment-return/?$ api/public/payment-return.php [L]
   RewriteRule ^register/?$ index.php?page=register [L,QSA]
 </IfModule>

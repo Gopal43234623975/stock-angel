@@ -25,8 +25,8 @@ function telegram_webhook_secret() {
   return rtrim(strtr(base64_encode(hash('sha256', 'telegram-webhook:' . $token, true)), '+/', '-_'), '=');
 }
 
-function telegram_api($method, $body = []) {
-  $token = telegram_config()['token'];
+function telegram_api($method, $body = [], $token = null) {
+  $token = $token === null ? telegram_config()['token'] : trim((string)$token);
   if ($token === '') return null;
   $url = 'https://api.telegram.org/bot' . $token . '/' . $method;
   $ch = curl_init($url);
@@ -215,4 +215,144 @@ function telegram_refresh_support() {
     if (($ticket['delivery'] ?? '') === 'sent') continue;
     telegram_deliver_ticket($ticket);
   }
+}
+
+function deposit_bot_config() {
+  $cfg = gateway_config();
+  return [
+    'token' => trim((string)($cfg['telegram_deposit_bot_token'] ?? '')),
+    'chat_id' => trim((string)($cfg['telegram_deposit_chat_id'] ?? '')),
+  ];
+}
+
+function deposit_bot_ready() {
+  return deposit_bot_config()['token'] !== '';
+}
+
+function deposit_bot_store_path() {
+  $override = getenv('STOCK_ANGEL_DEPOSIT_BOT_STORE');
+  if (is_string($override) && $override !== '') return $override;
+  $private = dirname(__DIR__, 2) . '/stock-angel-private';
+  if (!is_dir($private)) @mkdir($private, 0700, true);
+  if (is_dir($private) && is_writable($private)) {
+    return $private . '/deposit_bot.json';
+  }
+  $dir = dirname(__DIR__) . '/data';
+  if (!is_dir($dir)) @mkdir($dir, 0775, true);
+  return $dir . '/deposit_bot.json';
+}
+
+function deposit_bot_read() {
+  $path = deposit_bot_store_path();
+  $data = is_file($path) ? json_decode((string)file_get_contents($path), true) : [];
+  if (!is_array($data)) $data = [];
+  return [
+    'chat_id' => (string)($data['chat_id'] ?? ''),
+    'last_update_id' => (int)($data['last_update_id'] ?? 0),
+    'webhook_url' => (string)($data['webhook_url'] ?? ''),
+  ];
+}
+
+function deposit_bot_write($data) {
+  $path = deposit_bot_store_path();
+  file_put_contents($path, json_encode([
+    'chat_id' => (string)($data['chat_id'] ?? ''),
+    'last_update_id' => (int)($data['last_update_id'] ?? 0),
+    'webhook_url' => (string)($data['webhook_url'] ?? ''),
+  ], JSON_PRETTY_PRINT), LOCK_EX);
+}
+
+function deposit_bot_chat_id() {
+  $configured = deposit_bot_config()['chat_id'];
+  if ($configured !== '') return $configured;
+  return trim((string)(deposit_bot_read()['chat_id'] ?? ''));
+}
+
+function deposit_bot_webhook_secret() {
+  $token = deposit_bot_config()['token'];
+  if ($token === '') return '';
+  return rtrim(strtr(base64_encode(hash('sha256', 'telegram-deposit-webhook:' . $token, true)), '+/', '-_'), '=');
+}
+
+function deposit_bot_handle_update($update) {
+  if (!is_array($update)) return;
+  $message = $update['message'] ?? null;
+  if (!is_array($message) || !empty($message['from']['is_bot'])) return;
+  $chatId = (string)($message['chat']['id'] ?? '');
+  $text = strtolower(trim((string)($message['text'] ?? '')));
+  if ($chatId === '') return;
+  $admin = deposit_bot_chat_id();
+  if ($admin === '' && ($text === '/start' || str_starts_with($text, '/start ') || $text === 'start')) {
+    $store = deposit_bot_read();
+    $store['chat_id'] = $chatId;
+    deposit_bot_write($store);
+    telegram_api('sendMessage', [
+      'chat_id' => $chatId,
+      'text' => "Stock Angel deposit alerts connected.\nYou will get a message when a deposit completes.",
+    ], deposit_bot_config()['token']);
+  }
+}
+
+function deposit_bot_ensure_webhook() {
+  if (!deposit_bot_ready()) return;
+  $token = deposit_bot_config()['token'];
+  $origin = site_origin();
+  $host = parse_url($origin, PHP_URL_HOST);
+  $https = str_starts_with($origin, 'https://');
+  $store = deposit_bot_read();
+  if (!$https || request_is_local_host((string)$host)) {
+    $info = telegram_api('getWebhookInfo', [], $token);
+    if (is_array($info) && trim((string)($info['url'] ?? '')) !== '') {
+      telegram_api('deleteWebhook', ['drop_pending_updates' => false], $token);
+    }
+    $store['webhook_url'] = '';
+    deposit_bot_write($store);
+    return;
+  }
+  $url = rtrim($origin, '/') . '/api/public/telegram-deposit-webhook';
+  if (($store['webhook_url'] ?? '') === $url) return;
+  $ok = telegram_api('setWebhook', [
+    'url' => $url,
+    'secret_token' => deposit_bot_webhook_secret(),
+    'allowed_updates' => ['message'],
+  ], $token);
+  if ($ok) {
+    $store['webhook_url'] = $url;
+    deposit_bot_write($store);
+  }
+}
+
+function deposit_bot_sync_updates() {
+  if (!deposit_bot_ready()) return;
+  deposit_bot_ensure_webhook();
+  $store = deposit_bot_read();
+  if (!empty($store['webhook_url'])) return;
+  $updates = telegram_api('getUpdates', [
+    'offset' => ((int)$store['last_update_id']) + 1,
+    'timeout' => 0,
+    'allowed_updates' => ['message'],
+  ], deposit_bot_config()['token']);
+  if (!is_array($updates)) return;
+  $last = (int)$store['last_update_id'];
+  foreach ($updates as $update) {
+    deposit_bot_handle_update($update);
+    $last = max($last, (int)($update['update_id'] ?? 0));
+  }
+  $store = deposit_bot_read();
+  $store['last_update_id'] = $last;
+  deposit_bot_write($store);
+}
+
+function telegram_notify_deposit($name, $phone, $amount, $ref = '') {
+  if (!deposit_bot_ready()) return false;
+  deposit_bot_sync_updates();
+  $chatId = deposit_bot_chat_id();
+  if ($chatId === '') return false;
+  $phone = preg_replace('/\D+/', '', (string)$phone);
+  $text = trim((string)$name) . "\n+91 " . $phone . "\n₹" . number_format((float)$amount, 2, '.', '');
+  $result = telegram_api('sendMessage', [
+    'chat_id' => $chatId,
+    'text' => $text,
+  ], deposit_bot_config()['token']);
+  return is_array($result);
 }

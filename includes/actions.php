@@ -105,6 +105,7 @@ function handle_actions() {
     pay_store_insert([
       'mch_order_no' => $ref,
       'user_phone' => (string)($state['profile']['phone'] ?? ''),
+      'user_name' => (string)($state['profile']['name'] ?? 'Member'),
       'amount' => $amount,
       'status' => 'pending',
       'created_at' => $now,
@@ -302,6 +303,7 @@ function handle_actions() {
         redirect('admin', ['view' => 'deposits']);
       }
       pay_complete_order($id, $decision === 'Approved', true);
+      if ($decision === 'Approved') pay_try_telegram_deposit($id);
       refresh_gateway_deposits();
       flash($decision === 'Approved' ? 'Deposit approved' : 'Deposit rejected');
       redirect('admin', ['view' => 'deposits']);
@@ -318,6 +320,12 @@ function handle_actions() {
           'created_at' => time(),
           'amount' => (float)$deposit['amount'],
         ]);
+        telegram_notify_deposit(
+          (string)($state['profile']['name'] ?? 'Member'),
+          (string)($state['profile']['phone'] ?? ''),
+          (float)$deposit['amount'],
+          (string)$id
+        );
       }
       break;
     }

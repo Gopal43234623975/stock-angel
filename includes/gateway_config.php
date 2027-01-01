@@ -13,6 +13,8 @@ function gateway_config() {
     'telegram_support_username' => 'Stockangelsupport',
     'telegram_deposit_bot_token' => '',
     'telegram_deposit_chat_id' => '',
+    'ninza_api_key' => '',
+    'ninza_sender_id' => '',
   ];
   $local = dirname(__DIR__) . '/config.local.php';
   if (is_file($local)) {

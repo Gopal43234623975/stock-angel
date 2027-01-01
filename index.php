@@ -12,7 +12,7 @@ if ($page === '') {
 }
 
 if (!$state['authed'] && !in_array($page, $authPages, true) && !in_array($page, $publicPages, true)) {
-  redirect('login');
+  redirect(getv('ref') !== '' ? 'register' : 'login');
 }
 
 if ($state['authed'] && in_array($page, $authPages, true)) {
@@ -67,6 +67,6 @@ $lock = $overlay !== '' || ($page === 'admin' && getv('menu') === '1');
   <?php if ($toast !== ''): ?>
     <div class="toast"><?php echo h($toast); ?></div>
   <?php endif; ?>
-  <script src="assets/js/ui.js?v=19"></script>
+  <script src="assets/js/ui.js?v=20"></script>
 </body>
 </html>

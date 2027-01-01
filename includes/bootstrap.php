@@ -8,6 +8,8 @@ require __DIR__ . '/pay_store.php';
 require __DIR__ . '/referrals.php';
 require __DIR__ . '/tickets.php';
 require __DIR__ . '/telegram.php';
+require __DIR__ . '/users.php';
+require __DIR__ . '/ninza.php';
 
 function default_state() {
   return [
@@ -67,6 +69,8 @@ if (!isset($_SESSION['sa']) || !is_array($_SESSION['sa'])) {
   $_SESSION['sa'] = default_state();
 }
 
+users_guard_session();
+
 function &app_state() {
   return $_SESSION['sa'];
 }
@@ -91,4 +95,7 @@ referral_apply_pending();
 deposit_bot_sync_updates();
 if (!empty(app_state()['authed']) && in_array(getv('page'), ['support', 'thread', 'ticket'], true)) {
   telegram_refresh_support();
+}
+if (!empty(app_state()['authed'])) {
+  users_save_state(app_state());
 }

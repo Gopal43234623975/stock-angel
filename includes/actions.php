@@ -6,31 +6,69 @@ function handle_actions() {
   $action = post('action');
 
   if ($action === 'login') {
-    $state['authed'] = true;
-    if (post('loginMobile') !== '') $state['profile']['phone'] = post('loginMobile');
-    referral_ensure_user((string)$state['profile']['phone'], (string)$state['profile']['name']);
+    $phone = users_phone(post('loginMobile'));
+    $user = users_verify($phone, post('loginPass'));
+    if (!$user) {
+      flash('Register first, then login with your mobile number and password');
+      redirect('login');
+    }
+    $_SESSION['sa'] = users_login_state($user);
+    referral_ensure_user((string)$_SESSION['sa']['profile']['phone'], (string)$_SESSION['sa']['profile']['name']);
     redirect('home');
   }
 
   if ($action === 'send_otp') {
+    $name = post('regName');
+    $phone = users_phone(post('regMobile'));
+    register_draft_save($name, $phone);
+    $sent = otp_issue($phone);
+    if (empty($sent['ok'])) {
+      $state['otp_sent'] = false;
+      flash($sent['error'] ?? 'OTP could not be sent');
+      redirect('register');
+    }
     $state['otp_sent'] = true;
     flash('OTP sent');
     redirect('register');
   }
 
   if ($action === 'register') {
+    $name = post('regName');
+    $phone = users_phone(post('regMobile'));
+    register_draft_save($name, $phone);
+    if ($name === '') {
+      flash('Enter your full name');
+      redirect('register');
+    }
+    if (!users_valid_phone($phone)) {
+      flash('Enter a valid 10-digit mobile number');
+      redirect('register');
+    }
+    if (users_get($phone)) {
+      flash('This number is already registered. Please login');
+      redirect('login');
+    }
     if (post('agree') !== '1') {
       flash('Please agree to the Terms & Conditions');
       redirect('register');
     }
-    if (post('regPass') !== post('regPass2')) {
-      flash('Passwords do not match');
+    if (post('regPass') === '' || post('regPass') !== post('regPass2')) {
+      flash(post('regPass') === '' ? 'Create a password' : 'Passwords do not match');
       redirect('register');
     }
-    $state['authed'] = true;
-    if (post('regName') !== '') $state['profile']['name'] = post('regName');
-    if (post('regMobile') !== '') $state['profile']['phone'] = post('regMobile');
-    referral_bind_user((string)$state['profile']['phone'], (string)$state['profile']['name']);
+    $otpCheck = otp_verify($phone, post('regOtp'));
+    if (empty($otpCheck['ok'])) {
+      flash($otpCheck['error'] ?? 'Wrong OTP');
+      redirect('register');
+    }
+    if (!users_create($name, $phone, post('regPass'))) {
+      flash('This number is already registered. Please login');
+      redirect('login');
+    }
+    $user = users_get($phone);
+    $_SESSION['sa'] = users_login_state($user ?: ['name' => $name, 'phone' => $phone, 'app' => member_state($name, $phone)]);
+    unset($_SESSION['reg_draft']);
+    referral_bind_user($phone, $name);
     redirect('home');
   }
 
@@ -40,7 +78,8 @@ function handle_actions() {
   }
 
   if ($action === 'logout') {
-    $state['authed'] = false;
+    users_save_state($state);
+    $_SESSION['sa'] = default_state();
     redirect('login');
   }
 
@@ -49,13 +88,18 @@ function handle_actions() {
   if ($action === 'save_profile') {
     if (post('profileName') !== '') $state['profile']['name'] = post('profileName');
     $state['profile']['email'] = post('profileEmail');
+    users_save_state($state);
     flash('Changes saved');
     redirect('details');
   }
 
   if ($action === 'save_password') {
-    if (post('newPass') !== post('newPass2')) {
-      flash('Passwords do not match');
+    if (post('newPass') === '' || post('newPass') !== post('newPass2')) {
+      flash(post('newPass') === '' ? 'Create a password' : 'Passwords do not match');
+      redirect('password');
+    }
+    if (!users_update_password((string)($state['profile']['phone'] ?? ''), post('newPass'))) {
+      flash('Password could not be saved');
       redirect('password');
     }
     flash('Password saved');

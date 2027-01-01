@@ -8,3 +8,5 @@ data/referrals.json
 data/tickets.json
 data/ticket-shots/
 data/deposit_bot.json
+data/users.json
+data/otp.json

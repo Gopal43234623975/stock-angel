@@ -537,7 +537,17 @@ document.addEventListener("submit", (event) => {
   tapSound();
   event.preventDefault();
   form.dataset.soundWait = "1";
-  setTimeout(() => form.submit(), 90);
+  const submitter = event.submitter;
+  setTimeout(() => {
+    if (submitter && submitter.name) {
+      const hidden = document.createElement("input");
+      hidden.type = "hidden";
+      hidden.name = submitter.name;
+      hidden.value = submitter.value;
+      form.appendChild(hidden);
+    }
+    form.submit();
+  }, 90);
 }, true);
 
 document.querySelectorAll("[data-shot-preview='1']").forEach((input) => {

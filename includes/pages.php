@@ -80,6 +80,7 @@ function page_login() {
 
 function page_register() {
   $state = app_state();
+  $draft = register_draft();
   return '<div class="frame"><div class="auth">
     <div class="reg-head">
       <div class="brand-stack">' . logo(36) . '<span>Stock<br><em>Angel</em></span></div>
@@ -87,9 +88,9 @@ function page_register() {
     </div>
     <form method="post" action="index.php">
       <label>Full Name</label>
-      ' . input_row('regName', 'Full Name', 'user') . '
+      ' . input_row('regName', 'Full Name', 'user', 'text', $draft['name']) . '
       <label>Mobile Number</label>
-      ' . input_row('regMobile', 'Mobile Number', 'phone', 'tel') . '
+      ' . input_row('regMobile', 'Mobile Number', 'phone', 'tel', $draft['phone']) . '
       <label>OTP</label>
       <div class="input">
         <span class="lead">' . icon('key') . '</span>

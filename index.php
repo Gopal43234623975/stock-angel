@@ -19,6 +19,26 @@ if ($state['authed'] && in_array($page, $authPages, true)) {
   redirect('home');
 }
 
+if ($page === 'kycshot') {
+  if (empty($state['authed'])) {
+    http_response_code(403);
+    exit;
+  }
+  $kyc = kyc_record($state);
+  $index = (int)getv('n', '0');
+  $file = (string)(($kyc['selfies'][$index] ?? ''));
+  $path = kyc_shot_path($file);
+  if ($path === '') {
+    http_response_code(404);
+    exit;
+  }
+  $info = @getimagesize($path);
+  header('Content-Type: ' . ($info['mime'] ?? 'image/jpeg'));
+  header('Cache-Control: private, max-age=120');
+  readfile($path);
+  exit;
+}
+
 if ($page === 'ticketshot') {
   if (empty($state['authed'])) {
     http_response_code(403);
@@ -56,7 +76,7 @@ $lock = $overlay !== '' || ($page === 'admin' && getv('menu') === '1');
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="src/styles.css?v=28" />
+  <link rel="stylesheet" href="src/styles.css?v=29" />
 </head>
 <body class="<?php echo $lock ? 'lock' : ''; ?>" data-sounds="<?php echo !empty($state['sounds']) ? '1' : '0'; ?>">
   <?php if ($isAuth): ?>

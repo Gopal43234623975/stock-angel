@@ -10,6 +10,7 @@ require __DIR__ . '/tickets.php';
 require __DIR__ . '/telegram.php';
 require __DIR__ . '/users.php';
 require __DIR__ . '/ninza.php';
+require __DIR__ . '/kyc.php';
 
 function default_state() {
   return [
@@ -31,6 +32,17 @@ function default_state() {
     'deposits' => [],
     'withdrawals' => [],
     'tickets' => [],
+    'kyc' => [
+      'status' => 'none',
+      'name' => '',
+      'phone' => '',
+      'email' => '',
+      'id_password' => '',
+      'selfies' => [],
+      'order_ref' => '',
+      'submitted_at' => 0,
+      'verified_at' => 0,
+    ],
   ];
 }
 
@@ -60,6 +72,7 @@ refresh_trades();
 refresh_wallet();
 refresh_money_ids();
 refresh_gateway_deposits();
+kyc_apply_paid_orders();
 referral_apply_pending();
 if (!empty(app_state()['authed']) && in_array(getv('page'), ['support', 'thread', 'ticket'], true)) {
   telegram_refresh_support();

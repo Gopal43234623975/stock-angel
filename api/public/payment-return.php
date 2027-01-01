@@ -1,6 +1,7 @@
 <?php
 
 require_once dirname(__DIR__, 2) . '/includes/watchglb.php';
+require_once dirname(__DIR__, 2) . '/includes/pay_store.php';
 
 header('Cache-Control: no-store');
 header('Referrer-Policy: no-referrer');
@@ -17,7 +18,12 @@ $allowed = return_hosts();
 $safeHost = in_array($host, $allowed, true);
 $target = 'index.php?page=deposit';
 if ($safeHost && watchglb_valid_order_ref($ref)) {
-  $target .= '&order=' . rawurlencode($ref);
+  $order = pay_store_get($ref);
+  if (is_array($order) && ($order['purpose'] ?? '') === 'kyc') {
+    $target = 'index.php?page=kyc';
+  } else {
+    $target .= '&order=' . rawurlencode($ref);
+  }
 }
 $origin = site_origin();
 $href = $origin . '/' . ltrim($target, '/');

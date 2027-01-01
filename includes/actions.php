@@ -127,6 +127,30 @@ function handle_actions() {
     redirect('settings');
   }
 
+  if ($action === 'kyc_pay') {
+    if (kyc_is_verified($state)) {
+      redirect('kyc');
+    }
+    if (kyc_status($state) !== 'pending') {
+      $name = trim(post('kycName'));
+      $phone = users_phone(post('kycMobile'));
+      $email = trim(post('kycEmail'));
+      $password = (string)($_POST['kycPass'] ?? '');
+      if ($name === '' || !users_valid_phone($phone) || $email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        flash('Enter name, mobile number and email');
+        redirect('kyc');
+      }
+      $selfie1 = kyc_save_selfie($state['profile']['phone'] ?? $phone, $_FILES['kycSelfie1'] ?? [], 1);
+      $selfie2 = kyc_save_selfie($state['profile']['phone'] ?? $phone, $_FILES['kycSelfie2'] ?? [], 2);
+      if ($selfie1 === '' || $selfie2 === '') {
+        flash('Upload both selfies');
+        redirect('kyc');
+      }
+      kyc_save_details($name, $phone, $email, $password, [$selfie1, $selfie2]);
+    }
+    kyc_start_payment();
+  }
+
   if ($action === 'pay') {
     $raw = post('depositAmount', '0');
     if (!preg_match('/^\d+$/', $raw)) {
@@ -174,6 +198,10 @@ function handle_actions() {
     if ($amount > $state['balance']) {
       flash('Insufficient balance');
       redirect('withdraw', ['tab' => $tab]);
+    }
+    if (!kyc_is_verified($state)) {
+      flash('Complete KYC verification before withdrawal');
+      redirect('kyc');
     }
     if ($tab === 'bank') {
       $holder = post('wdHolder');

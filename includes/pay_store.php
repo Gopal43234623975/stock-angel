@@ -129,6 +129,10 @@ function refresh_gateway_deposits() {
   }
   foreach ($orders as $ref => $order) {
     if (!is_array($order) || (string)($order['user_phone'] ?? '') !== $phone) continue;
+    if (($order['purpose'] ?? '') === 'kyc') {
+      if (($order['status'] ?? '') === 'success') kyc_mark_verified($ref);
+      continue;
+    }
     $display = pay_order_display_status($order);
     $row = [
       'amount' => (int)$order['amount'],

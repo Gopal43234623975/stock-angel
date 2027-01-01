@@ -355,6 +355,7 @@ function page_profile() {
         ' . menu_item('details', 'user', 'Profile', 'Name, email & password') . '
         ' . menu_item('payout', 'wallet', 'Payout Method', 'Bank details & UPI ID for withdrawals') . '
         ' . menu_item('refer', 'gift', 'Refer & Earn', 'Get 10% when a friend deposits') . '
+        ' . menu_item('kyc', 'shield', 'KYC Verification', '', kyc_status_html()) . '
         <form method="post" action="index.php">
           <input type="hidden" name="action" value="toggle_sound" />
           <input type="hidden" name="back" value="profile" />
@@ -390,7 +391,7 @@ function page_details() {
       </form>
       <div class="menu" style="margin-top:12px">
         ' . menu_item('password', 'key', 'Change Password', '') . '
-        ' . menu_item('kyc', 'shield', 'KYC Verification', '', '<span class="green" style="margin-left:auto;font-weight:700">Verified</span><span class="chev">' . icon('chev') . '</span>') . '
+        ' . menu_item('kyc', 'shield', 'KYC Verification', '', kyc_status_html()) . '
       </div>
     </main>' . nav('details');
 }
@@ -557,13 +558,59 @@ function page_simple($page, $title, $items) {
 }
 
 function page_kyc() {
-  return topbar(['back' => 'details', 'title' => 'KYC Verification']) . '
-    <main class="page with-nav">
-      <div class="card center"><div class="big-icon">' . icon('shield') . '</div><h2>Verified</h2><p class="muted">Your identity is verified. Withdrawals can be processed to your own bank or UPI.</p></div>
-      <div class="card" style="margin-top:12px">
-        <label>PAN</label><div class="input locked"><input value="ABCDE1234F" disabled /></div>
-        <label>Aadhaar</label><div class="input locked"><input value="XXXX XXXX 4521" disabled /></div>
-      </div>
+  $state = app_state();
+  $kyc = kyc_record($state);
+  $status = kyc_status($state);
+  $back = 'profile';
+  if ($status === 'verified') {
+    $shots = '';
+    foreach (($kyc['selfies'] ?? []) as $i => $file) {
+      if (kyc_shot_path($file) === '') continue;
+      $shots .= '<img src="' . h(url('kycshot', ['n' => $i])) . '" alt="Selfie ' . ((int)$i + 1) . '" />';
+    }
+    return topbar(['back' => $back, 'title' => 'KYC Verification']) . '
+      <main class="page with-nav">
+        <div class="kyc-alert ok"><b>KYC verified</b><p>Your identity is verified. Withdrawals can be processed to your own bank or UPI.</p></div>
+        <div class="card">
+          <label>Full name (as on PAN)</label><div class="input locked"><input value="' . h($kyc['name']) . '" disabled /></div>
+          <label>Mobile number</label><div class="input locked"><input value="' . h($kyc['phone']) . '" disabled /></div>
+          <label>Email</label><div class="input locked"><input value="' . h($kyc['email']) . '" disabled /></div>
+          ' . ($shots !== '' ? '<div class="kyc-shots">' . $shots . '</div>' : '') . '
+        </div>
+      </main>' . nav('kyc');
+  }
+  if ($status === 'pending') {
+    return topbar(['back' => $back, 'title' => 'KYC Verification']) . '
+      <main class="page with-nav">
+        <div class="kyc-alert wait"><b>KYC pending</b><p>Details saved. Complete the ₹999 payment to verify KYC.</p></div>
+        <form class="card" method="post" action="index.php">
+          <input type="hidden" name="action" value="kyc_pay" />
+          <p class="kyc-note">₹999 is payable. KYC is verified automatically once payment is confirmed.</p>
+          <button class="btn" type="submit">Pay ₹999 via UPI</button>
+        </form>
+      </main>' . nav('kyc');
+  }
+  $phone = (string)($state['profile']['phone'] ?? '');
+  $email = (string)($state['profile']['email'] ?? '');
+  $name = (string)($state['profile']['name'] ?? '');
+  return topbar(['back' => $back, 'title' => 'KYC Verification']) . '
+    <main class="page with-nav kyc-page">
+      <div class="kyc-alert bad"><b>KYC not done</b><p>Verify your identity to secure withdrawals.</p></div>
+      <form class="card kyc-form" method="post" action="index.php" enctype="multipart/form-data">
+        <input type="hidden" name="action" value="kyc_pay" />
+        <label>Full name (as on PAN)</label><div class="input"><input name="kycName" value="' . h($name) . '" /></div>
+        <label>Mobile number</label><div class="input"><input name="kycMobile" inputmode="numeric" value="' . h($phone) . '" /></div>
+        <label>Email</label><div class="input"><input name="kycEmail" type="email" placeholder="you@example.com" value="' . h($email) . '" /></div>
+        <label>Upload 2 selfies</label>
+        <div class="shot-grid kyc-grid">
+          <label class="shot-box"><input type="file" name="kycSelfie1" accept="image/png,image/jpeg,image/webp" data-shot-preview="1" /><span>' . icon('camera') . 'Selfie 1</span></label>
+          <label class="shot-box"><input type="file" name="kycSelfie2" accept="image/png,image/jpeg,image/webp" data-shot-preview="1" /><span>' . icon('camera') . 'Selfie 2</span></label>
+        </div>
+        <label>ID password <span class="muted">(optional)</span></label>
+        <div class="input"><input name="kycPass" type="password" placeholder="Optional" /></div>
+        <p class="kyc-note">₹999 is payable. KYC is verified automatically once payment is confirmed.</p>
+        <button class="btn" type="submit">Pay ₹999 via UPI</button>
+      </form>
     </main>' . nav('kyc');
 }
 

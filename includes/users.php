@@ -80,6 +80,7 @@ function member_state($name, $phone) {
   $state['deposits'] = [];
   $state['withdrawals'] = [];
   $state['tickets'] = [];
+  $state['kyc'] = kyc_blank();
   return $state;
 }
 

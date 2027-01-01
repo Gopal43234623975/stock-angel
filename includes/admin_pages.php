@@ -27,9 +27,34 @@ function admin_when($ts) {
   return $dt->format('d M Y, h:i A');
 }
 
+function admin_search_query() {
+  $query = preg_replace('/\D+/', '', getv('q'));
+  if (strlen($query) === 12 && str_starts_with($query, '91')) $query = substr($query, 2);
+  return $query;
+}
+
+function admin_phone_matches($phone, $query = null) {
+  if ($query === null) $query = admin_search_query();
+  if ($query === '') return true;
+  return str_contains(users_phone($phone), $query);
+}
+
+function admin_search_form($view) {
+  $query = admin_search_query();
+  $clear = $query !== '' ? '<a class="btn small ghost" href="' . h(url('admin', ['view' => $view])) . '">Clear</a>' : '';
+  return '<form class="admin-search" method="get" action="index.php">
+    <input type="hidden" name="page" value="admin" />
+    <input type="hidden" name="view" value="' . h($view) . '" />
+    <div class="input"><input name="q" inputmode="numeric" value="' . h($query) . '" placeholder="Search registered number" /></div>
+    <button class="btn small" type="submit">Search</button>
+    ' . $clear . '
+  </form>';
+}
+
 function admin_dashboard_view() {
   $stats = admin_stats();
   return '<h1 class="page-title">Dashboard</h1><p class="page-sub">Today is counted in India time</p>
+    ' . admin_search_form('users') . '
     <div class="admin-grid">
       <a class="stat" href="' . h(url('admin', ['view' => 'deposits'])) . '"><span class="ico">' . icon('wallet') . '</span><span>Deposits today</span><b>' . inr($stats['today_deposit']) . '</b></a>
       <a class="stat" href="' . h(url('admin', ['view' => 'deposits'])) . '"><span class="ico">' . icon('rupee') . '</span><span>Total deposits</span><b>' . inr($stats['total_deposit']) . '</b></a>
@@ -43,21 +68,25 @@ function admin_dashboard_view() {
 }
 
 function admin_users_view() {
-  $html = '<h1 class="page-title">Users</h1>';
+  $html = '<h1 class="page-title">Users</h1>' . admin_search_form('users');
   $users = admin_all_users();
   if (!$users) return $html . '<p class="admin-empty">No users yet</p>';
   uasort($users, function ($a, $b) {
     return ((int)($b['created_at'] ?? 0)) <=> ((int)($a['created_at'] ?? 0));
   });
+  $shown = 0;
   foreach ($users as $user) {
     if (!is_array($user)) continue;
     $phone = (string)($user['phone'] ?? '');
+    if (!admin_phone_matches($phone)) continue;
+    $shown++;
     $app = admin_user_app($user);
     $html .= '<div class="card admin-user"><a href="' . h(url('admin', ['view' => 'user', 'phone' => $phone])) . '">
       <div class="table-row"><b>' . h($user['name'] ?? 'Member') . '</b><span>' . h($phone) . '</span></div>
       <div class="table-row"><b>Balance</b><span>' . inr($app['balance'] ?? 0) . '</span></div>
     </a></div>';
   }
+  if ($shown === 0) $html .= '<p class="admin-empty">No user found for this number</p>';
   return $html;
 }
 
@@ -109,10 +138,13 @@ function admin_add_user_view() {
 }
 
 function admin_deposits_view() {
-  $html = '<h1 class="page-title">Deposits</h1><p class="page-sub">Gateway success is Approved. Pending stays here until paid or reviewed.</p>';
+  $html = '<h1 class="page-title">Deposits</h1><p class="page-sub">Gateway success is Approved. Pending stays here until paid or reviewed.</p>' . admin_search_form('deposits');
   $rows = admin_collect_deposits();
-  if (!$rows) return $html . '<p class="admin-empty">No deposits yet</p>';
+  if (!$rows) return $html . '<p class="admin-empty">' . (admin_search_query() !== '' ? 'No deposits found for this number' : 'No deposits yet') . '</p>';
+  $shown = 0;
   foreach ($rows as $deposit) {
+    if (!admin_phone_matches($deposit['phone'] ?? '')) continue;
+    $shown++;
     $status = (string)($deposit['status'] ?? 'Pending');
     $html .= '<div class="dep"><div><h3>' . inr($deposit['amount']) . '</h3><p>' . h($deposit['name']) . ' · ' . h($deposit['phone']) . '</p><p>Order ID: ' . h($deposit['id']) . '</p><p>' . h(admin_when($deposit['created_at'])) . '</p></div><span class="status ' . admin_status_class($status) . '">' . h($status) . '</span></div>';
     if ($status === 'Pending') {
@@ -122,14 +154,18 @@ function admin_deposits_view() {
       </div>';
     }
   }
+  if ($shown === 0) $html .= '<p class="admin-empty">No deposits found for this number</p>';
   return $html;
 }
 
 function admin_withdrawals_view() {
-  $html = '<h1 class="page-title">Withdrawals</h1>';
+  $html = '<h1 class="page-title">Withdrawals</h1>' . admin_search_form('withdrawals');
   $rows = admin_collect_withdrawals();
-  if (!$rows) return $html . '<p class="admin-empty">No withdrawals yet</p>';
+  if (!$rows) return $html . '<p class="admin-empty">' . (admin_search_query() !== '' ? 'No withdrawals found for this number' : 'No withdrawals yet') . '</p>';
+  $shown = 0;
   foreach ($rows as $row) {
+    if (!admin_phone_matches($row['phone'] ?? '')) continue;
+    $shown++;
     $status = (string)($row['status'] ?? 'Pending');
     $html .= '<div class="dep wd-card"><div><h3>' . h($row['title']) . '</h3><p>' . h($row['name']) . ' · ' . h($row['phone']) . '</p><p>' . h(($row['method'] ?? '') === 'upi' ? 'UPI ID' : 'Bank Card') . '</p></div><div style="text-align:right"><b>' . inr($row['amount']) . '</b><div><span class="status ' . admin_status_class($status) . '">' . h($status) . '</span></div></div></div>';
     if ($status === 'Pending') {
@@ -139,14 +175,18 @@ function admin_withdrawals_view() {
       </div>';
     }
   }
+  if ($shown === 0) $html .= '<p class="admin-empty">No withdrawals found for this number</p>';
   return $html;
 }
 
 function admin_trades_view() {
-  $html = '<h1 class="page-title">Running trades</h1>';
+  $html = '<h1 class="page-title">Running trades</h1>' . admin_search_form('trades');
   $rows = admin_collect_running_trades();
-  if (!$rows) return $html . '<p class="admin-empty">No running trades</p>';
+  if (!$rows) return $html . '<p class="admin-empty">' . (admin_search_query() !== '' ? 'No running trades found for this number' : 'No running trades') . '</p>';
+  $shown = 0;
   foreach ($rows as $trade) {
+    if (!admin_phone_matches($trade['phone'] ?? '')) continue;
+    $shown++;
     $left = !empty($trade['ready']) ? 'Ready to claim' : format_trade_left(max(0, (int)$trade['ends_at'] - time()));
     $html .= '<div class="card admin-detail"><div class="admin-kv"><span>User</span><b>' . h($trade['name']) . ' · ' . h($trade['phone']) . '</b></div>
       <div class="admin-kv"><span>Stock</span><b>' . h($trade['symbol']) . '</b></div>
@@ -164,6 +204,7 @@ function admin_trades_view() {
     }
     $html .= '</div>';
   }
+  if ($shown === 0) $html .= '<p class="admin-empty">No running trades found for this number</p>';
   return $html;
 }
 
@@ -208,13 +249,14 @@ function admin_page() {
   if ($menuOpen) {
     $menu = '<div class="admin-menu">';
     foreach (admin_menu_items() as $item => $label) {
-      $menu .= '<a href="' . h(url('admin', ['view' => $item])) . '">' . h($label) . '</a>';
+      $keepSearch = in_array($item, ['users', 'deposits', 'withdrawals', 'trades'], true) ? admin_search_query() : '';
+      $menu .= '<a href="' . h(url('admin', ['view' => $item, 'q' => $keepSearch])) . '">' . h($label) . '</a>';
     }
     $menu .= '<a href="' . h(url('home')) . '">Back to app</a></div>';
   }
   $body = $views[$view] ?? $views['dashboard'];
   $menuView = isset($views[$view]) ? $view : 'dashboard';
-  $menuLink = $menuOpen ? url('admin', ['view' => $menuView, 'phone' => getv('phone')]) : url('admin', ['view' => $menuView, 'phone' => getv('phone'), 'menu' => '1']);
+  $menuLink = $menuOpen ? url('admin', ['view' => $menuView, 'phone' => getv('phone'), 'q' => admin_search_query()]) : url('admin', ['view' => $menuView, 'phone' => getv('phone'), 'q' => admin_search_query(), 'menu' => '1']);
   return '<div class="head"><div class="head-row">
       <div class="brand">' . logo(32) . '<div><b>Stock <em>Angel</em></b><small>Admin Panel</small></div></div>
       <a class="icon-btn" href="' . h($menuLink) . '" aria-label="Menu">' . icon('menu') . '</a>

@@ -6,3 +6,4 @@ config.local.php
 data/pay_orders.json
 data/referrals.json
 data/tickets.json
+data/ticket-shots/

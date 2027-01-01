@@ -5,7 +5,7 @@ function telegram_config() {
   return [
     'token' => trim((string)($cfg['telegram_bot_token'] ?? '')),
     'admin_chat_id' => trim((string)($cfg['telegram_admin_chat_id'] ?? '')),
-    'support_username' => ltrim(trim((string)($cfg['telegram_support_username'] ?? 'shhsbbshs')), '@'),
+    'support_username' => ltrim(trim((string)($cfg['telegram_support_username'] ?? 'Stockangelsupport')), '@'),
   ];
 }
 
@@ -15,7 +15,7 @@ function telegram_ready() {
 
 function telegram_support_url() {
   $user = telegram_config()['support_username'];
-  if ($user === '') $user = 'shhsbbshs';
+  if ($user === '') $user = 'Stockangelsupport';
   return 'https://t.me/' . rawurlencode($user);
 }
 
@@ -51,9 +51,37 @@ function telegram_admin_chat_id() {
 }
 
 function telegram_ticket_text($ticket) {
-  return ($ticket['name'] ?? 'Member') . "\n+" . ($ticket['phone'] ?? '') . "\n\n"
-    . ($ticket['topic'] ?? 'Other') . "\n" . ($ticket['message'] ?? '') . "\n\n"
+  $phone = preg_replace('/\D+/', '', (string)($ticket['phone'] ?? ''));
+  return ($ticket['name'] ?? 'Member') . "\n"
+    . '+91 ' . $phone . "\n\n"
+    . ($ticket['message'] ?? '') . "\n\n"
     . 'Ticket ' . ($ticket['id'] ?? '') . "\nReply to this message to answer the member.";
+}
+
+function telegram_api_photo($chatId, $path, $caption = '') {
+  $token = telegram_config()['token'];
+  if ($token === '' || !is_file($path)) return null;
+  $url = 'https://api.telegram.org/bot' . $token . '/sendPhoto';
+  $mime = 'image/jpeg';
+  $info = @getimagesize($path);
+  if (!empty($info['mime'])) $mime = $info['mime'];
+  $ch = curl_init($url);
+  $post = [
+    'chat_id' => $chatId,
+    'photo' => new CURLFile($path, $mime, basename($path)),
+  ];
+  if ($caption !== '') $post['caption'] = $caption;
+  curl_setopt_array($ch, [
+    CURLOPT_POST => true,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_POSTFIELDS => $post,
+    CURLOPT_TIMEOUT => 20,
+  ]);
+  $raw = curl_exec($ch);
+  curl_close($ch);
+  $json = json_decode((string)$raw, true);
+  if (!is_array($json) || empty($json['ok'])) return null;
+  return $json['result'] ?? null;
 }
 
 function telegram_deliver_ticket($ticket) {
@@ -78,7 +106,15 @@ function telegram_deliver_ticket($ticket) {
     ticket_mark_delivery($ticket['id'], 'failed');
     return false;
   }
-  ticket_mark_delivery($ticket['id'], 'sent', $messageId);
+  $ids = [$messageId];
+  foreach (($ticket['screenshots'] ?? []) as $file) {
+    $path = ticket_shot_path($file);
+    if ($path === '') continue;
+    $photo = telegram_api_photo($chatId, $path);
+    $photoId = is_array($photo) ? (int)($photo['message_id'] ?? 0) : 0;
+    if ($photoId > 0) $ids[] = $photoId;
+  }
+  ticket_mark_delivery($ticket['id'], 'sent', $messageId, $ids);
   return true;
 }
 
@@ -142,6 +178,10 @@ function telegram_ensure_webhook() {
   $host = parse_url($origin, PHP_URL_HOST);
   $https = str_starts_with($origin, 'https://');
   if (!$https || request_is_local_host((string)$host)) {
+    $info = telegram_api('getWebhookInfo');
+    if (is_array($info) && trim((string)($info['url'] ?? '')) !== '') {
+      telegram_api('deleteWebhook', ['drop_pending_updates' => false]);
+    }
     ticket_with_lock(function (&$data) {
       $data['webhook_url'] = '';
       return true;

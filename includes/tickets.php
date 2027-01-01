@@ -1,5 +1,12 @@
 <?php
 
+function ticket_shot_dir() {
+  $store = ticket_store_path();
+  $dir = dirname($store) . '/ticket-shots';
+  if (!is_dir($dir)) @mkdir($dir, 0700, true);
+  return $dir;
+}
+
 function ticket_store_path() {
   $override = getenv('STOCK_ANGEL_TICKET_STORE');
   if (is_string($override) && $override !== '') return $override;
@@ -67,26 +74,73 @@ function ticket_new_id() {
   return '#' . substr(bin2hex(random_bytes(4)), 0, 8);
 }
 
-function ticket_create($phone, $name, $topic, $message) {
+function ticket_allowed_image($tmp, $name = '') {
+  if (!is_file($tmp)) return '';
+  $info = @getimagesize($tmp);
+  if (!$info) return '';
+  $mime = (string)($info['mime'] ?? '');
+  if ($mime === 'image/jpeg') return 'jpg';
+  if ($mime === 'image/png') return 'png';
+  if ($mime === 'image/webp') return 'webp';
+  return '';
+}
+
+function ticket_save_uploads($ticketId, $files) {
+  $saved = [];
+  if (!is_array($files) || empty($files['tmp_name']) || !is_array($files['tmp_name'])) return $saved;
+  $dir = ticket_shot_dir();
+  $safeId = preg_replace('/[^a-zA-Z0-9]/', '', (string)$ticketId);
+  $count = min(2, count($files['tmp_name']));
+  for ($i = 0; $i < $count; $i++) {
+    if (($files['error'][$i] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) continue;
+    if (($files['size'][$i] ?? 0) <= 0 || ($files['size'][$i] ?? 0) > 2 * 1024 * 1024) continue;
+    $ext = ticket_allowed_image($files['tmp_name'][$i], $files['name'][$i] ?? '');
+    if ($ext === '') continue;
+    $file = $safeId . '-' . $i . '.' . $ext;
+    $dest = $dir . '/' . $file;
+    if (!@move_uploaded_file($files['tmp_name'][$i], $dest) && !@rename($files['tmp_name'][$i], $dest)) continue;
+    $saved[] = $file;
+  }
+  return $saved;
+}
+
+function ticket_shot_path($file) {
+  $file = basename((string)$file);
+  if ($file === '' || !preg_match('/^[a-zA-Z0-9]+\-[0-9]+\.(jpg|png|webp)$/', $file)) return '';
+  $path = ticket_shot_dir() . '/' . $file;
+  return is_file($path) ? $path : '';
+}
+
+function ticket_create($phone, $name, $topic, $message, $screenshots = []) {
   $phone = trim((string)$phone);
   $topic = trim((string)$topic) ?: 'Other';
   $message = trim((string)$message);
   if ($phone === '' || $message === '') return null;
   $id = ticket_new_id();
-  return ticket_with_lock(function (&$data) use ($id, $phone, $name, $topic, $message) {
+  return ticket_with_lock(function (&$data) use ($id, $phone, $name, $topic, $message, $screenshots) {
     $data['tickets'][$id] = [
       'id' => $id,
       'phone' => $phone,
       'name' => $name !== '' ? $name : 'Member',
       'topic' => $topic,
       'message' => $message,
+      'screenshots' => array_values($screenshots),
       'status' => 'Open',
       'delivery' => 'pending',
       'telegram_message_id' => 0,
+      'telegram_message_ids' => [],
       'created_at' => time(),
       'date' => 'Just now',
       'replies' => [],
     ];
+    return $data['tickets'][$id];
+  });
+}
+
+function ticket_attach_screenshots($id, $screenshots) {
+  return ticket_with_lock(function (&$data) use ($id, $screenshots) {
+    if (!isset($data['tickets'][$id]) || !is_array($data['tickets'][$id])) return null;
+    $data['tickets'][$id]['screenshots'] = array_values($screenshots);
     return $data['tickets'][$id];
   });
 }
@@ -118,11 +172,12 @@ function ticket_get($id, $phone = '') {
   return $ticket;
 }
 
-function ticket_mark_delivery($id, $delivery, $messageId = 0) {
-  return ticket_with_lock(function (&$data) use ($id, $delivery, $messageId) {
+function ticket_mark_delivery($id, $delivery, $messageId = 0, $messageIds = []) {
+  return ticket_with_lock(function (&$data) use ($id, $delivery, $messageId, $messageIds) {
     if (!isset($data['tickets'][$id]) || !is_array($data['tickets'][$id])) return null;
     $data['tickets'][$id]['delivery'] = $delivery;
     if ($messageId) $data['tickets'][$id]['telegram_message_id'] = (int)$messageId;
+    if ($messageIds) $data['tickets'][$id]['telegram_message_ids'] = array_values(array_unique(array_map('intval', $messageIds)));
     return $data['tickets'][$id];
   });
 }
@@ -150,6 +205,9 @@ function ticket_find_by_telegram_message($messageId) {
   if ($messageId <= 0) return null;
   foreach (ticket_read()['tickets'] as $ticket) {
     if ((int)($ticket['telegram_message_id'] ?? 0) === $messageId) return $ticket;
+    foreach (($ticket['telegram_message_ids'] ?? []) as $linked) {
+      if ((int)$linked === $messageId) return $ticket;
+    }
   }
   return null;
 }

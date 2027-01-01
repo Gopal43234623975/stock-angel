@@ -540,6 +540,22 @@ document.addEventListener("submit", (event) => {
   setTimeout(() => form.submit(), 90);
 }, true);
 
+document.querySelectorAll("[data-shot-preview='1']").forEach((input) => {
+  input.addEventListener("change", () => {
+    const box = input.closest(".shot-box");
+    const file = input.files && input.files[0];
+    if (!box || !file) return;
+    const old = box.querySelector("img");
+    if (old) old.remove();
+    const img = document.createElement("img");
+    img.alt = "Screenshot preview";
+    img.src = URL.createObjectURL(file);
+    const label = box.querySelector("span");
+    if (label) label.hidden = true;
+    box.appendChild(img);
+  });
+});
+
 const closeCount = document.getElementById("close-count");
 if (closeCount) {
   let left = 9;

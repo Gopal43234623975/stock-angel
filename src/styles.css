@@ -1491,6 +1491,51 @@ a.btn.ghost { color: var(--text); }
   gap: 8px;
   padding: 12px;
   font-weight: 700;
+  color: var(--blue);
+}
+.shot-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 8px;
+}
+.shot-box {
+  position: relative;
+  min-height: 118px;
+  border: 1.5px dashed #c9d6f5;
+  border-radius: 16px;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: var(--blue);
+  font-weight: 700;
+  overflow: hidden;
+  cursor: pointer;
+}
+.shot-box input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.shot-box img {
+  width: 100%;
+  height: 118px;
+  object-fit: cover;
+  display: block;
+}
+.shot-box span { padding: 12px; font-size: 13px; }
+.thread-shots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.thread-shots img {
+  width: 100%;
+  border-radius: 12px;
+  background: #f3f6fb;
 }
 .admin-menu a {
   display: block;

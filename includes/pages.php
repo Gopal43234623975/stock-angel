@@ -503,11 +503,16 @@ function page_ticket() {
   $topic = getv('topic', 'Other') ?: 'Other';
   return topbar(['back' => 'support', 'title' => $topic]) . '
     <main class="page with-nav">
-      <form class="card" method="post" action="index.php">
+      <form class="card" method="post" action="index.php" enctype="multipart/form-data">
         <input type="hidden" name="action" value="submit_ticket" />
         <input type="hidden" name="topic" value="' . h($topic) . '" />
         <label>Describe the problem</label>
         <div class="input"><textarea name="ticketMsg" placeholder="Write what happened"></textarea></div>
+        <label>Attach screenshots</label>
+        <div class="shot-grid">
+          <label class="shot-box"><input type="file" name="screenshots[]" accept="image/png,image/jpeg,image/webp" data-shot-preview="1" /><span>Photo 1</span></label>
+          <label class="shot-box"><input type="file" name="screenshots[]" accept="image/png,image/jpeg,image/webp" data-shot-preview="1" /><span>Photo 2</span></label>
+        </div>
         <button class="btn" style="margin-top:14px" type="submit">Submit ticket</button>
       </form>
     </main>' . nav('ticket');
@@ -528,9 +533,15 @@ function page_thread() {
   if ($replies === '') {
     $replies = '<div class="thread reply"><small>Support</small><p>No reply yet. Support will answer on this ticket.</p></div>';
   }
+  $shots = '';
+  foreach (($ticket['screenshots'] ?? []) as $i => $file) {
+    if (ticket_shot_path($file) === '') continue;
+    $shots .= '<img src="' . h(url('ticketshot', ['id' => $ticket['id'], 'n' => $i])) . '" alt="Screenshot ' . ((int)$i + 1) . '" />';
+  }
+  if ($shots !== '') $shots = '<div class="thread-shots">' . $shots . '</div>';
   return topbar(['back' => 'support', 'title' => $ticket['topic']]) . '
     <main class="page with-nav">
-      <div class="thread"><small>' . h($ticket['id']) . ' · ' . h($ticket['date']) . '</small><p>' . h($ticket['message']) . '</p></div>
+      <div class="thread"><small>' . h($ticket['id']) . ' · ' . h($ticket['date']) . '</small><p>' . h($ticket['message']) . '</p>' . $shots . '</div>
       ' . $replies . '
     </main>' . nav('thread');
 }

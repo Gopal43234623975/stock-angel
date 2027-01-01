@@ -278,7 +278,11 @@ function handle_actions() {
       $topic,
       $message
     );
-    if ($ticket) telegram_deliver_ticket($ticket);
+    if ($ticket) {
+      $shots = ticket_save_uploads($ticket['id'], $_FILES['screenshots'] ?? []);
+      if ($shots) $ticket = ticket_attach_screenshots($ticket['id'], $shots) ?: $ticket;
+      telegram_deliver_ticket($ticket);
+    }
     flash('Ticket submitted');
     redirect('support');
   }

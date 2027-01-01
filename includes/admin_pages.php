@@ -252,7 +252,8 @@ function admin_page() {
       $keepSearch = in_array($item, ['users', 'deposits', 'withdrawals', 'trades'], true) ? admin_search_query() : '';
       $menu .= '<a href="' . h(url('admin', ['view' => $item, 'q' => $keepSearch])) . '">' . h($label) . '</a>';
     }
-    $menu .= '<a href="' . h(url('home')) . '">Back to app</a></div>';
+    $menu .= '<a href="' . h(url('home')) . '">Back to app</a>
+      <form method="post" action="index.php"><input type="hidden" name="action" value="admin_logout" /><button type="submit">Log out</button></form></div>';
   }
   $body = $views[$view] ?? $views['dashboard'];
   $menuView = isset($views[$view]) ? $view : 'dashboard';

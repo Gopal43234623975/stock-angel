@@ -17,6 +17,8 @@ function gateway_config($reset = false) {
     'ninza_api_key' => '',
     'ninza_sender_id' => '',
     'admin_phones' => [],
+    'admin_email' => '',
+    'admin_password' => '',
   ];
   $local = dirname(__DIR__) . '/config.local.php';
   if (is_file($local)) {

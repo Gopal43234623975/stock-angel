@@ -3,7 +3,7 @@ require __DIR__ . '/includes/bootstrap.php';
 handle_actions();
 
 $state = app_state();
-$authPages = ['login', 'register', 'forgot'];
+$authPages = ['login', 'register', 'forgot', 'adminlogin'];
 $publicPages = ['privacy', 'terms'];
 $page = getv('page');
 
@@ -11,16 +11,19 @@ if ($page === '') {
   $page = $state['authed'] ? 'home' : (getv('ref') !== '' ? 'register' : 'login');
 }
 
-if (!$state['authed'] && !in_array($page, $authPages, true) && !in_array($page, $publicPages, true)) {
+if ($page === 'adminlogin' && is_admin()) {
+  redirect('admin');
+}
+
+if ($page === 'admin' && !is_admin()) {
+  redirect('adminlogin');
+}
+
+if (!$state['authed'] && !in_array($page, $authPages, true) && !in_array($page, $publicPages, true) && $page !== 'admin') {
   redirect(getv('ref') !== '' ? 'register' : 'login');
 }
 
-if ($state['authed'] && in_array($page, $authPages, true)) {
-  redirect('home');
-}
-
-if ($page === 'admin' && !is_admin($state)) {
-  flash('Admin only');
+if ($state['authed'] && in_array($page, ['login', 'register', 'forgot'], true)) {
   redirect('home');
 }
 

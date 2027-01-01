@@ -5,6 +5,22 @@ function handle_actions() {
   $state = &app_state();
   $action = post('action');
 
+  if ($action === 'admin_login') {
+    $email = post('adminEmail');
+    $password = (string)($_POST['adminPass'] ?? '');
+    if (!admin_credentials_ok($email, $password)) {
+      flash('Admin ID or password is wrong');
+      redirect('adminlogin');
+    }
+    $_SESSION['admin_ok'] = true;
+    redirect('admin');
+  }
+
+  if ($action === 'admin_logout') {
+    unset($_SESSION['admin_ok']);
+    redirect('adminlogin');
+  }
+
   if ($action === 'login') {
     $phone = users_phone(post('loginMobile'));
     $user = users_verify($phone, post('loginPass'));
@@ -82,7 +98,11 @@ function handle_actions() {
     redirect('login');
   }
 
-  if (!$state['authed']) redirect('login');
+  if (str_starts_with($action, 'admin_')) {
+    admin_require();
+  } elseif (!$state['authed']) {
+    redirect('login');
+  }
 
   if ($action === 'save_profile') {
     if (post('profileName') !== '') $state['profile']['name'] = post('profileName');
@@ -359,10 +379,6 @@ function handle_actions() {
     }
     flash('Ticket submitted');
     redirect('support');
-  }
-
-  if (str_starts_with($action, 'admin_')) {
-    admin_require();
   }
 
   if ($action === 'admin_create_user') {

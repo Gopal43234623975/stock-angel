@@ -35,17 +35,28 @@ function admin_phones() {
   return array_values(array_unique($out));
 }
 
+function admin_login_ready() {
+  $cfg = gateway_config();
+  return trim((string)($cfg['admin_email'] ?? '')) !== '' && (string)($cfg['admin_password'] ?? '') !== '';
+}
+
+function admin_credentials_ok($email, $password) {
+  $cfg = gateway_config();
+  $wantEmail = strtolower(trim((string)($cfg['admin_email'] ?? '')));
+  $wantPass = (string)($cfg['admin_password'] ?? '');
+  $email = strtolower(trim((string)$email));
+  if ($wantEmail === '' || $wantPass === '' || $email === '' || (string)$password === '') return false;
+  return hash_equals($wantEmail, $email) && hash_equals($wantPass, (string)$password);
+}
+
 function is_admin($state = null) {
-  if ($state === null) $state = app_state();
-  if (empty($state['authed'])) return false;
-  $phone = users_phone($state['profile']['phone'] ?? '');
-  return $phone !== '' && in_array($phone, admin_phones(), true);
+  return !empty($_SESSION['admin_ok']);
 }
 
 function admin_require() {
   if (!is_admin()) {
-    flash('Admin only');
-    redirect('home');
+    flash('Admin login required');
+    redirect('adminlogin');
   }
 }
 

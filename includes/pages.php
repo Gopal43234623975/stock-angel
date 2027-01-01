@@ -74,7 +74,26 @@ function page_login() {
     </form>
     <hr class="rule" />
     <p class="foot-note">Don\'t have an account? <a class="linkish" href="' . h(url('register')) . '">Register</a></p>
+    <p class="foot-note"><a class="linkish" href="' . h(url('adminlogin')) . '">Admin login</a></p>
     <a class="privacy-line" href="' . h(url('privacy')) . '">' . icon('shield') . ' Privacy & Security</a>
+  </div></div>';
+}
+
+function page_admin_login() {
+  return '<div class="frame"><div class="auth">
+    <div class="auth-logo">' . logo(64) . '</div>
+    <h1>Stock <em>Angel</em></h1>
+    <p class="lead-copy">Admin login</p>
+    <form method="post" action="index.php">
+      <input type="hidden" name="action" value="admin_login" />
+      <label>Admin ID</label>
+      ' . input_row('adminEmail', 'Admin ID', 'user', 'email') . '
+      <label>Password</label>
+      ' . input_row('adminPass', 'Password', 'lock', 'password') . '
+      <button class="btn" style="margin-top:16px" type="submit">Login ›</button>
+    </form>
+    <hr class="rule" />
+    <p class="foot-note"><a class="linkish" href="' . h(url('login')) . '">User login</a></p>
   </div></div>';
 }
 
@@ -663,7 +682,6 @@ function page_settings() {
         </form>
         ' . menu_item('privacy', 'shield', 'Privacy & Security', '') . '
         ' . menu_item('about', 'info', 'About Us', '') . '
-        ' . (is_admin() ? menu_item('admin', 'gear', 'Admin Panel', '') : '') . '
       </div>
       <form method="post" action="index.php">
         <input type="hidden" name="action" value="logout" />
@@ -835,6 +853,7 @@ function render_page($page) {
   global $TERMS, $PRIVACY, $ABOUT;
   $map = [
     'login' => 'page_login',
+    'adminlogin' => 'page_admin_login',
     'register' => 'page_register',
     'forgot' => 'page_forgot',
     'home' => 'page_home',

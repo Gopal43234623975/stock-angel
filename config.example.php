@@ -14,4 +14,6 @@ return [
   'ninza_api_key' => '',
   'ninza_sender_id' => '',
   'admin_phones' => [],
+  'admin_email' => '',
+  'admin_password' => '',
 ];

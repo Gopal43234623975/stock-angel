@@ -89,6 +89,3 @@ referral_apply_pending();
 if (!empty(app_state()['authed']) && in_array(getv('page'), ['support', 'thread', 'ticket'], true)) {
   telegram_refresh_support();
 }
-if (!empty(app_state()['authed'])) {
-  users_save_state(app_state());
-}

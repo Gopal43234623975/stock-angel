@@ -22,14 +22,18 @@ function pay_store_path() {
 function pay_store_with_lock($callback) {
   if (function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_PAY_STORE')) {
     $data = pay_store_all();
+    $beforeOrders = $data;
     $before = count($data);
     $result = $callback($data);
     if ($before > 0 && count($data) < $before) $data = pay_store_all();
     $stmt = db()->prepare('INSERT INTO pay_orders (mch_order_no, user_phone, purpose, status, created_at, payload_json) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE user_phone = VALUES(user_phone), purpose = VALUES(purpose), status = VALUES(status), created_at = VALUES(created_at), payload_json = VALUES(payload_json)');
+    $changed = [];
     foreach ($data as $ref => $order) {
       if (!is_array($order)) continue;
       $id = (string)($order['mch_order_no'] ?? $ref);
       if ($id === '') continue;
+      $old = $beforeOrders[$id] ?? ($beforeOrders[$ref] ?? null);
+      if (is_array($old) && json_encode($old) === json_encode($order)) continue;
       $stmt->execute([
         $id,
         (string)($order['user_phone'] ?? ''),
@@ -38,8 +42,9 @@ function pay_store_with_lock($callback) {
         (int)($order['created_at'] ?? 0),
         json_encode($order),
       ]);
+      $changed[$id] = $order;
     }
-    db_keep_pay_json($data);
+    if ($changed) db_keep_pay_json($changed);
     return $result;
   }
   $path = pay_store_path();
@@ -68,22 +73,24 @@ function pay_store_all() {
       if (!is_array($order)) continue;
       $data[(string)$row['mch_order_no']] = $order;
     }
-    $json = db_read_json_file('pay_orders.json', []);
-    if (is_array($json)) {
-      $insert = db()->prepare('INSERT IGNORE INTO pay_orders (mch_order_no, user_phone, purpose, status, created_at, payload_json) VALUES (?, ?, ?, ?, ?, ?)');
-      foreach ($json as $ref => $order) {
-        if (!is_array($order)) continue;
-        $id = (string)($order['mch_order_no'] ?? $ref);
-        if ($id === '' || isset($data[$id])) continue;
-        $insert->execute([
-          $id,
-          (string)($order['user_phone'] ?? ''),
-          (string)($order['purpose'] ?? 'deposit'),
-          (string)($order['status'] ?? 'pending'),
-          (int)($order['created_at'] ?? 0),
-          json_encode($order),
-        ]);
-        $data[$id] = $order;
+    if (!db_migration_done()) {
+      $json = db_read_json_file('pay_orders.json', []);
+      if (is_array($json)) {
+        $insert = db()->prepare('INSERT IGNORE INTO pay_orders (mch_order_no, user_phone, purpose, status, created_at, payload_json) VALUES (?, ?, ?, ?, ?, ?)');
+        foreach ($json as $ref => $order) {
+          if (!is_array($order)) continue;
+          $id = (string)($order['mch_order_no'] ?? $ref);
+          if ($id === '' || isset($data[$id])) continue;
+          $insert->execute([
+            $id,
+            (string)($order['user_phone'] ?? ''),
+            (string)($order['purpose'] ?? 'deposit'),
+            (string)($order['status'] ?? 'pending'),
+            (int)($order['created_at'] ?? 0),
+            json_encode($order),
+          ]);
+          $data[$id] = $order;
+        }
       }
     }
     return $data;
@@ -92,6 +99,46 @@ function pay_store_all() {
   if (!is_file($path)) return [];
   $data = json_decode((string)file_get_contents($path), true);
   return is_array($data) ? $data : [];
+}
+
+function pay_store_rows($sql, $params = []) {
+  if (!(function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_PAY_STORE'))) {
+    return null;
+  }
+  $stmt = db()->prepare($sql);
+  $stmt->execute($params);
+  $data = [];
+  foreach ($stmt->fetchAll() as $row) {
+    $order = json_decode((string)($row['payload_json'] ?? ''), true);
+    if (!is_array($order)) continue;
+    $data[(string)$row['mch_order_no']] = $order;
+  }
+  return $data;
+}
+
+function pay_store_user_orders($phone) {
+  $phone = preg_replace('/\D+/', '', (string)$phone);
+  $rows = pay_store_rows('SELECT mch_order_no, payload_json FROM pay_orders WHERE user_phone = ?', [$phone]);
+  if (is_array($rows)) return $rows;
+  $all = pay_store_all();
+  $data = [];
+  foreach ($all as $ref => $order) {
+    if (!is_array($order) || (string)($order['user_phone'] ?? '') !== $phone) continue;
+    $data[$ref] = $order;
+  }
+  return $data;
+}
+
+function pay_store_pending_orders() {
+  $rows = pay_store_rows("SELECT mch_order_no, payload_json FROM pay_orders WHERE status = 'pending'");
+  if (is_array($rows)) return $rows;
+  $all = pay_store_all();
+  $data = [];
+  foreach ($all as $ref => $order) {
+    if (!is_array($order) || ($order['status'] ?? '') !== 'pending') continue;
+    $data[$ref] = $order;
+  }
+  return $data;
 }
 
 function pay_order_expired($order, $now = null) {
@@ -171,16 +218,11 @@ function refresh_gateway_deposits() {
   $state = &app_state();
   if (empty($state['authed'])) return;
   $phone = (string)($state['profile']['phone'] ?? '');
-  $orders = pay_store_all();
-  $changed = false;
-  foreach ($orders as $ref => $order) {
+  foreach (pay_store_pending_orders() as $ref => $order) {
     if (!is_array($order)) continue;
-    if (($order['status'] ?? '') === 'pending' && pay_order_expired($order)) {
-      pay_complete_order($ref, false, false);
-      $changed = true;
-    }
+    if (pay_order_expired($order)) pay_complete_order($ref, false, false);
   }
-  if ($changed) $orders = pay_store_all();
+  $orders = pay_store_user_orders($phone);
 
   $byId = [];
   foreach ($state['deposits'] as $deposit) {

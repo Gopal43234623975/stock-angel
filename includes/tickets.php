@@ -100,7 +100,7 @@ function ticket_read() {
       if (!is_array($ticket)) continue;
       $data['tickets'][(string)$row['id']] = $ticket;
     }
-    $json = db_read_json_file('tickets.json', ticket_empty_store());
+    $json = db_migration_done() ? ticket_empty_store() : db_read_json_file('tickets.json', ticket_empty_store());
     if (is_array($json['tickets'] ?? null)) {
       $insert = db()->prepare('INSERT IGNORE INTO tickets (id, phone, created_at, payload_json) VALUES (?, ?, ?, ?)');
       foreach ($json['tickets'] as $id => $ticket) {

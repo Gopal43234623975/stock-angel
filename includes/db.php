@@ -58,6 +58,10 @@ function db_json_override($envKey) {
   return is_string($override) && $override !== '';
 }
 
+function db_schema_ready() {
+  return kv_get('schema_ready') === true;
+}
+
 function db_exec_schema() {
   $pdo = db();
   if (!$pdo) return false;
@@ -66,6 +70,15 @@ function db_exec_schema() {
     if ($statement === '' || str_starts_with($statement, '--')) continue;
     $pdo->exec($statement);
   }
+  kv_set('schema_ready', true);
+  return true;
+}
+
+function db_migration_done() {
+  if (!db_ready()) return false;
+  if (kv_get('json_migrated') !== true) return false;
+  $jsonCount = (int)kv_get('json_user_count', 0);
+  if ($jsonCount > 0 && db_user_count() < $jsonCount) return false;
   return true;
 }
 
@@ -208,6 +221,7 @@ function db_user_count() {
 
 function db_migrate_json() {
   if (!db_ready()) return;
+  if (db_migration_done()) return;
   db_backup_json_once();
   $pdo = db();
 
@@ -297,7 +311,7 @@ function db_migrate_json() {
 function db_boot() {
   if (!db_configured()) return false;
   if (!db_ready()) return false;
-  db_exec_schema();
+  if (!db_schema_ready()) db_exec_schema();
   db_migrate_json();
   return true;
 }

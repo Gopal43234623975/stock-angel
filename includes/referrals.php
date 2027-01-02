@@ -56,7 +56,7 @@ function referral_with_lock($callback) {
 function referral_read() {
   if (db_ready() && !db_json_override('STOCK_ANGEL_REFERRAL_STORE')) {
     $data = kv_get('referrals', null);
-    $json = db_read_json_file('referrals.json', referral_empty_store());
+    $json = db_migration_done() ? referral_empty_store() : db_read_json_file('referrals.json', referral_empty_store());
     if (!is_array($data) || (empty($data['users']) && !empty($json['users']))) $data = $json;
     if (!is_array($data)) $data = referral_empty_store();
     $data['users'] = is_array($data['users'] ?? null) ? $data['users'] : [];

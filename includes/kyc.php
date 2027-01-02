@@ -37,9 +37,8 @@ function kyc_has_approved_deposit($state = null) {
   }
   $phone = (string)($state['profile']['phone'] ?? '');
   if ($phone === '') return false;
-  foreach (pay_store_all() as $order) {
+  foreach (pay_store_user_orders($phone) as $order) {
     if (!is_array($order)) continue;
-    if ((string)($order['user_phone'] ?? '') !== $phone) continue;
     if (($order['purpose'] ?? '') === 'kyc') continue;
     if (($order['status'] ?? '') === 'success') return true;
   }
@@ -137,9 +136,8 @@ function kyc_apply_paid_orders() {
   if (empty($state['authed'])) return;
   $phone = (string)($state['profile']['phone'] ?? '');
   if ($phone === '' || kyc_is_verified($state)) return;
-  foreach (pay_store_all() as $ref => $order) {
+  foreach (pay_store_user_orders($phone) as $ref => $order) {
     if (!is_array($order)) continue;
-    if ((string)($order['user_phone'] ?? '') !== $phone) continue;
     if (($order['purpose'] ?? '') !== 'kyc') continue;
     if (($order['status'] ?? '') !== 'success') continue;
     kyc_mark_verified((string)$ref);

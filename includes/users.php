@@ -46,17 +46,22 @@ function users_db_upsert($phone, $user) {
 function users_with_lock($callback) {
   if (function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_USER_STORE')) {
     $data = users_read();
+    $beforeUsers = $data['users'];
     $before = count($data['users']);
     $result = $callback($data);
     $data['users'] = is_array($data['users'] ?? null) ? $data['users'] : [];
     if ($before > 0 && count($data['users']) < $before) {
       $data = users_read();
     }
+    $changed = [];
     foreach ($data['users'] as $phone => $user) {
       if (!is_array($user)) continue;
+      $old = $beforeUsers[$phone] ?? null;
+      if (is_array($old) && json_encode($old) === json_encode($user)) continue;
       users_db_upsert((string)$phone, $user);
+      $changed[$phone] = $user;
     }
-    db_keep_users_json($data['users']);
+    if ($changed) db_keep_users_json($changed);
     return $result;
   }
   $path = users_store_path();
@@ -93,10 +98,12 @@ function users_read() {
       if ($phone === '') continue;
       $users[$phone] = users_row_to_record($row);
     }
-    foreach (db_json_users() as $phone => $user) {
-      if (isset($users[$phone]) || !is_array($user)) continue;
-      users_db_upsert($phone, $user);
-      $users[$phone] = $user;
+    if (!db_migration_done()) {
+      foreach (db_json_users() as $phone => $user) {
+        if (isset($users[$phone]) || !is_array($user)) continue;
+        users_db_upsert($phone, $user);
+        $users[$phone] = $user;
+      }
     }
     return ['users' => $users];
   }
@@ -214,9 +221,7 @@ function users_save_state($state) {
     $user['name'] = (string)($state['profile']['name'] ?? $user['name']);
     $user['email'] = (string)($state['profile']['email'] ?? '');
     $user['app'] = $copy;
-    $ok = users_db_upsert($phone, $user);
-    db_keep_users_json([$phone => $user]);
-    return $ok;
+    return users_db_upsert($phone, $user);
   }
   return (bool)users_with_lock(function (&$data) use ($phone, $copy, $state) {
     if (!isset($data['users'][$phone]) || !is_array($data['users'][$phone])) return false;

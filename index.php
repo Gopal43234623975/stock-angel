@@ -28,11 +28,17 @@ if ($state['authed'] && in_array($page, ['login', 'register', 'forgot'], true)) 
 }
 
 if ($page === 'kycshot') {
-  if (empty($state['authed'])) {
-    http_response_code(403);
-    exit;
+  $adminPhone = users_phone(getv('phone'));
+  if ($adminPhone !== '' && is_admin()) {
+    $user = users_get($adminPhone);
+    $kyc = kyc_record(is_array($user) ? admin_user_app($user) : []);
+  } else {
+    if (empty($state['authed'])) {
+      http_response_code(403);
+      exit;
+    }
+    $kyc = kyc_record($state);
   }
-  $kyc = kyc_record($state);
   $index = (int)getv('n', '0');
   $file = (string)(($kyc['selfies'][$index] ?? ''));
   $path = kyc_shot_path($file);

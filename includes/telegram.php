@@ -262,9 +262,16 @@ function deposit_bot_store_path() {
 }
 
 function deposit_bot_read() {
-  $path = deposit_bot_store_path();
-  $data = is_file($path) ? json_decode((string)file_get_contents($path), true) : [];
-  if (!is_array($data)) $data = [];
+  if (function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_DEPOSIT_BOT_STORE')) {
+    $data = kv_get('deposit_bot', []);
+    $json = db_read_json_file('deposit_bot.json', []);
+    if ((!is_array($data) || (($data['chat_id'] ?? '') === '' && ($json['chat_id'] ?? '') !== '')) && is_array($json)) $data = $json;
+    if (!is_array($data)) $data = [];
+  } else {
+    $path = deposit_bot_store_path();
+    $data = is_file($path) ? json_decode((string)file_get_contents($path), true) : [];
+    if (!is_array($data)) $data = [];
+  }
   return [
     'chat_id' => (string)($data['chat_id'] ?? ''),
     'last_update_id' => (int)($data['last_update_id'] ?? 0),
@@ -275,6 +282,20 @@ function deposit_bot_read() {
 }
 
 function deposit_bot_write($data) {
+  $payload = [
+    'chat_id' => (string)($data['chat_id'] ?? ''),
+    'last_update_id' => (int)($data['last_update_id'] ?? 0),
+    'last_poll_at' => (int)($data['last_poll_at'] ?? 0),
+    'last_webhook_at' => (int)($data['last_webhook_at'] ?? 0),
+    'webhook_url' => (string)($data['webhook_url'] ?? ''),
+  ];
+  if (function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_DEPOSIT_BOT_STORE')) {
+    kv_set('deposit_bot', $payload);
+    db_keep_named_json('deposit_bot.json', $payload, function ($store) {
+      return (($store['chat_id'] ?? '') !== '') ? 1 : 0;
+    });
+    return;
+  }
   $path = deposit_bot_store_path();
   file_put_contents($path, json_encode([
     'chat_id' => (string)($data['chat_id'] ?? ''),

@@ -215,16 +215,8 @@ function handle_actions() {
   if ($action === 'withdraw') {
     $amount = (float)post('withdrawAmount', '0');
     $tab = post('tab', 'bank') === 'upi' ? 'upi' : 'bank';
-    if ($amount < 400) {
-      flash('Minimum withdrawal is ₹400');
-      redirect('withdraw', ['tab' => $tab]);
-    }
-    if ($amount > $state['balance']) {
-      flash('Insufficient balance');
-      redirect('withdraw', ['tab' => $tab]);
-    }
-    if (!kyc_is_verified($state)) {
-      redirect('wallet', ['kyc' => '1']);
+    if (!kyc_has_approved_deposit($state)) {
+      redirect('deposit');
     }
     if ($tab === 'bank') {
       $holder = post('wdHolder');
@@ -257,6 +249,17 @@ function handle_actions() {
       $masked = strlen($upi) > 4 ? substr($upi, 0, 2) . '***' . strstr($upi, '@') : $upi;
       $title = 'Withdrawal to UPI · ' . $masked;
     }
+    if ((float)$state['balance'] < 400 || $amount > (float)$state['balance']) {
+      flash('Insufficient balance');
+      redirect('withdraw', ['tab' => $tab]);
+    }
+    if ($amount < 400) {
+      flash('Minimum withdrawal is ₹400');
+      redirect('withdraw', ['tab' => $tab]);
+    }
+    if (!kyc_is_verified($state)) {
+      redirect('withdraw', ['tab' => $tab, 'kyc' => '1']);
+    }
     $now = time();
     $state['balance'] -= $amount;
     array_unshift($state['withdrawals'], [
@@ -275,6 +278,7 @@ function handle_actions() {
       'created_at' => $now,
       'amount' => -$amount,
     ]);
+    notify_user((string)($state['profile']['phone'] ?? ''), 'Withdrawal submitted', inr($amount) . ' withdrawal request is pending.');
     flash('Withdrawal submitted');
     redirect('withdraw', ['tab' => $tab]);
   }
@@ -327,6 +331,7 @@ function handle_actions() {
       'created_at' => $started,
       'amount' => -$amount,
     ]);
+    notify_user((string)($state['profile']['phone'] ?? ''), 'Stock purchased', $stock['symbol'] . ' trade of ' . inr($amount) . ' started.');
     redirect('trades', ['success' => '1']);
   }
 
@@ -356,6 +361,7 @@ function handle_actions() {
       'created_at' => time(),
       'amount' => (float)$found['receive'],
     ]);
+    notify_user((string)($state['profile']['phone'] ?? ''), 'Profit credited', $found['symbol'] . ' profit of ' . inr($found['profit']) . ' was added to your wallet.');
     redirect('trades', ['tab' => 'completed', 'profit' => $found['symbol'], 'amount' => $found['amount'], 'id' => $found['id']]);
   }
 
@@ -464,6 +470,17 @@ function handle_actions() {
     }
     flash($approve ? 'Deposit approved' : 'Deposit rejected');
     redirect('admin', ['view' => 'deposits']);
+  }
+
+  if ($action === 'admin_kyc') {
+    $phone = users_phone(post('phone'));
+    $approve = post('decision') === 'approve';
+    if ($phone === '' || !admin_review_kyc($phone, $approve)) {
+      flash('KYC could not be updated');
+      redirect('admin', ['view' => 'kyc']);
+    }
+    flash($approve ? 'KYC approved' : 'KYC rejected');
+    redirect('admin', ['view' => 'kyc']);
   }
 
   if ($action === 'admin_withdraw') {

@@ -12,3 +12,6 @@ data/users.json
 data/otp.json
 data/kyc-shots/
 data/admin_settings.json
+data/notifications.json
+data/trending.json
+*.bak-before-sql

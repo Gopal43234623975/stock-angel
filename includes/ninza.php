@@ -27,6 +27,18 @@ function otp_store_path() {
 }
 
 function otp_with_lock($callback) {
+  if (function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_OTP_STORE')) {
+    $data = kv_get('otp', null);
+    $json = db_read_json_file('otp.json', ['otps' => []]);
+    if (!is_array($data) || (empty($data['otps']) && !empty($json['otps']))) $data = $json;
+    if (!is_array($data)) $data = ['otps' => []];
+    $data['otps'] = is_array($data['otps'] ?? null) ? $data['otps'] : [];
+    $result = $callback($data);
+    kv_set('otp', $data);
+    $path = otp_store_path();
+    @file_put_contents($path, json_encode($data, JSON_PRETTY_PRINT), LOCK_EX);
+    return $result;
+  }
   $path = otp_store_path();
   $fp = fopen($path, 'c+');
   if (!$fp) return null;

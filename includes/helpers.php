@@ -286,7 +286,7 @@ function page_candles() {
 
 function topbar($opts = []) {
   $actions = (($opts['actions'] ?? true) === false) ? '' : '<div class="icon-row">
-    <a class="icon-btn" href="' . h(url('notifications')) . '" aria-label="Notifications">' . icon('bell') . '<span class="badge">3</span></a>
+    <a class="icon-btn" href="' . h(url('notifications')) . '" aria-label="Notifications">' . icon('bell') . (($count = notify_unread_count((string)(app_state()['profile']['phone'] ?? ''))) > 0 ? '<span class="badge">' . (int)$count . '</span>' : '') . '</a>
     <a class="icon-btn" href="' . h(url('settings')) . '" aria-label="Settings">' . icon('gear') . '</a>
   </div>';
   if (($opts['variant'] ?? '') === 'inline') {

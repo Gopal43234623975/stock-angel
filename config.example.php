@@ -2,6 +2,11 @@
 // Copy this file to config.local.php on the server.
 // Keep config.local.php off GitHub.
 return [
+  'host' => 'localhost',
+  'port' => 3306,
+  'name' => '',
+  'user' => '',
+  'pass' => '',
   'watchglb_mch_id' => '',
   'watchglb_secret' => '',
   'site_origin' => '',

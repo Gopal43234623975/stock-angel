@@ -5,6 +5,11 @@ function gateway_config($reset = false) {
   if ($reset) $cfg = null;
   if ($cfg !== null) return $cfg;
   $cfg = [
+    'host' => '',
+    'port' => 3306,
+    'name' => '',
+    'user' => '',
+    'pass' => '',
     'watchglb_mch_id' => '',
     'watchglb_secret' => '',
     'site_origin' => '',
@@ -25,11 +30,16 @@ function gateway_config($reset = false) {
     $loaded = require $local;
     if (is_array($loaded)) $cfg = array_merge($cfg, $loaded);
   }
-  $adminFile = dirname(__DIR__, 2) . '/stock-angel-private/admin_settings.json';
-  if (!is_file($adminFile)) $adminFile = dirname(__DIR__) . '/data/admin_settings.json';
-  if (is_file($adminFile)) {
-    $admin = json_decode((string)file_get_contents($adminFile), true);
+  if (function_exists('db_ready') && db_ready()) {
+    $admin = kv_get('admin_settings', null);
     if (is_array($admin)) $cfg = array_merge($cfg, $admin);
+  } else {
+    $adminFile = dirname(__DIR__, 2) . '/stock-angel-private/admin_settings.json';
+    if (!is_file($adminFile)) $adminFile = dirname(__DIR__) . '/data/admin_settings.json';
+    if (is_file($adminFile)) {
+      $admin = json_decode((string)file_get_contents($adminFile), true);
+      if (is_array($admin)) $cfg = array_merge($cfg, $admin);
+    }
   }
   return $cfg;
 }

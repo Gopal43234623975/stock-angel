@@ -22,6 +22,17 @@ function referral_empty_store() {
 }
 
 function referral_with_lock($callback) {
+  if (db_ready() && !db_json_override('STOCK_ANGEL_REFERRAL_STORE')) {
+    $data = referral_read();
+    $before = count($data['users'] ?? []);
+    $result = $callback($data);
+    if ($before > 0 && count($data['users'] ?? []) < $before) $data = referral_read();
+    kv_set('referrals', $data);
+    db_keep_named_json('referrals.json', $data, function ($store) {
+      return is_array($store['users'] ?? null) ? count($store['users']) : 0;
+    });
+    return $result;
+  }
   $path = referral_store_path();
   $fp = fopen($path, 'c+');
   if (!$fp) return null;
@@ -43,6 +54,26 @@ function referral_with_lock($callback) {
 }
 
 function referral_read() {
+  if (db_ready() && !db_json_override('STOCK_ANGEL_REFERRAL_STORE')) {
+    $data = kv_get('referrals', null);
+    $json = db_read_json_file('referrals.json', referral_empty_store());
+    if (!is_array($data) || (empty($data['users']) && !empty($json['users']))) $data = $json;
+    if (!is_array($data)) $data = referral_empty_store();
+    $data['users'] = is_array($data['users'] ?? null) ? $data['users'] : [];
+    $data['codes'] = is_array($data['codes'] ?? null) ? $data['codes'] : [];
+    $data['commissions'] = is_array($data['commissions'] ?? null) ? $data['commissions'] : [];
+    if (is_array($json['users'] ?? null)) {
+      foreach ($json['users'] as $phone => $row) {
+        if (!isset($data['users'][$phone])) $data['users'][$phone] = $row;
+      }
+    }
+    if (is_array($json['codes'] ?? null)) {
+      foreach ($json['codes'] as $code => $phone) {
+        if (!isset($data['codes'][$code])) $data['codes'][$code] = $phone;
+      }
+    }
+    return $data;
+  }
   $path = referral_store_path();
   if (!is_file($path)) return referral_empty_store();
   $data = json_decode((string)file_get_contents($path), true);

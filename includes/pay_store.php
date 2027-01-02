@@ -20,6 +20,28 @@ function pay_store_path() {
 }
 
 function pay_store_with_lock($callback) {
+  if (function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_PAY_STORE')) {
+    $data = pay_store_all();
+    $before = count($data);
+    $result = $callback($data);
+    if ($before > 0 && count($data) < $before) $data = pay_store_all();
+    $stmt = db()->prepare('INSERT INTO pay_orders (mch_order_no, user_phone, purpose, status, created_at, payload_json) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE user_phone = VALUES(user_phone), purpose = VALUES(purpose), status = VALUES(status), created_at = VALUES(created_at), payload_json = VALUES(payload_json)');
+    foreach ($data as $ref => $order) {
+      if (!is_array($order)) continue;
+      $id = (string)($order['mch_order_no'] ?? $ref);
+      if ($id === '') continue;
+      $stmt->execute([
+        $id,
+        (string)($order['user_phone'] ?? ''),
+        (string)($order['purpose'] ?? 'deposit'),
+        (string)($order['status'] ?? 'pending'),
+        (int)($order['created_at'] ?? 0),
+        json_encode($order),
+      ]);
+    }
+    db_keep_pay_json($data);
+    return $result;
+  }
   $path = pay_store_path();
   $fp = fopen($path, 'c+');
   if (!$fp) return null;
@@ -38,6 +60,34 @@ function pay_store_with_lock($callback) {
 }
 
 function pay_store_all() {
+  if (function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_PAY_STORE')) {
+    $rows = db()->query('SELECT mch_order_no, payload_json FROM pay_orders')->fetchAll();
+    $data = [];
+    foreach ($rows as $row) {
+      $order = json_decode((string)($row['payload_json'] ?? ''), true);
+      if (!is_array($order)) continue;
+      $data[(string)$row['mch_order_no']] = $order;
+    }
+    $json = db_read_json_file('pay_orders.json', []);
+    if (is_array($json)) {
+      $insert = db()->prepare('INSERT IGNORE INTO pay_orders (mch_order_no, user_phone, purpose, status, created_at, payload_json) VALUES (?, ?, ?, ?, ?, ?)');
+      foreach ($json as $ref => $order) {
+        if (!is_array($order)) continue;
+        $id = (string)($order['mch_order_no'] ?? $ref);
+        if ($id === '' || isset($data[$id])) continue;
+        $insert->execute([
+          $id,
+          (string)($order['user_phone'] ?? ''),
+          (string)($order['purpose'] ?? 'deposit'),
+          (string)($order['status'] ?? 'pending'),
+          (int)($order['created_at'] ?? 0),
+          json_encode($order),
+        ]);
+        $data[$id] = $order;
+      }
+    }
+    return $data;
+  }
   $path = pay_store_path();
   if (!is_file($path)) return [];
   $data = json_decode((string)file_get_contents($path), true);
@@ -65,6 +115,17 @@ function pay_store_insert($order) {
 }
 
 function pay_store_get($ref) {
+  if (function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_PAY_STORE')) {
+    $stmt = db()->prepare('SELECT payload_json FROM pay_orders WHERE mch_order_no = ?');
+    $stmt->execute([(string)$ref]);
+    $row = $stmt->fetch();
+    if ($row) {
+      $order = json_decode((string)$row['payload_json'], true);
+      return is_array($order) ? $order : null;
+    }
+    $all = pay_store_all();
+    return $all[$ref] ?? null;
+  }
   $all = pay_store_all();
   return $all[$ref] ?? null;
 }
@@ -129,11 +190,9 @@ function refresh_gateway_deposits() {
   }
   foreach ($orders as $ref => $order) {
     if (!is_array($order) || (string)($order['user_phone'] ?? '') !== $phone) continue;
-    if (($order['purpose'] ?? '') === 'kyc') {
-      if (($order['status'] ?? '') === 'success') kyc_mark_verified($ref);
-      continue;
-    }
     $display = pay_order_display_status($order);
+    $isKyc = (($order['purpose'] ?? '') === 'kyc');
+    if ($isKyc && ($order['status'] ?? '') === 'success') kyc_mark_verified($ref);
     $row = [
       'amount' => (int)$order['amount'],
       'date' => !empty($order['created_at']) ? relative_time($order['created_at']) : 'Just now',
@@ -141,9 +200,11 @@ function refresh_gateway_deposits() {
       'id' => $ref,
       'status' => $display,
       'gateway' => true,
+      'purpose' => $isKyc ? 'kyc' : 'deposit',
+      'title' => $isKyc ? 'KYC payment' : 'UPI deposit',
     ];
     $byId[$ref] = $row;
-    if (($order['status'] ?? '') === 'success' && empty($order['wallet_credited'])) {
+    if (!$isKyc && ($order['status'] ?? '') === 'success' && empty($order['wallet_credited'])) {
       $already = false;
       foreach ($state['wallet'] as $item) {
         if (($item['ref'] ?? '') === $ref) $already = true;
@@ -166,8 +227,23 @@ function refresh_gateway_deposits() {
       });
       referral_record_deposit($phone, (int)$order['amount'], $ref);
     }
-    if (($order['status'] ?? '') === 'success') {
+    if (!$isKyc && ($order['status'] ?? '') === 'success') {
       pay_try_telegram_deposit($ref);
+    }
+    $seenKey = $ref . ':' . $display;
+    $seen = is_array($state['notified_orders'] ?? null) ? $state['notified_orders'] : [];
+    if (!in_array($seenKey, $seen, true) && in_array($display, ['Approved', 'Rejected'], true)) {
+      if ($isKyc && $display === 'Approved') {
+        notify_user($phone, 'KYC verified', 'Your KYC payment of ₹999.00 was approved.');
+      } elseif ($isKyc && $display === 'Rejected') {
+        notify_user($phone, 'KYC payment rejected', 'Your KYC payment of ₹999.00 was rejected.');
+      } elseif ($display === 'Approved') {
+        notify_user($phone, 'Deposit approved', 'Your deposit of ' . inr((int)$order['amount']) . ' was approved.');
+      } else {
+        notify_user($phone, 'Deposit rejected', 'Your deposit of ' . inr((int)$order['amount']) . ' was rejected.');
+      }
+      $seen[] = $seenKey;
+      $state['notified_orders'] = $seen;
     }
   }
 

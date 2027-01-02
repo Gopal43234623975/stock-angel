@@ -164,7 +164,7 @@ function page_home() {
     $sectors .= '<a class="sector" href="' . h(url('stocks', ['sector' => $sector['id']])) . '" data-sector-live data-change="' . h($sector['change']) . '"><span class="ico">' . sector_icon($sector['id']) . '</span><b>' . h($sector['name']) . '</b><small data-sector-pct>↗ ' . pct($sector['change']) . '</small></a>';
   }
   $trending = '';
-  foreach (['HDFCBANK', 'LT', 'MARUTI', 'AXISBANK', 'SBIN'] as $symbol) {
+  foreach (trending_symbols() as $symbol) {
     $stock = stock_by_symbol($symbol);
     $series = implode(',', array_map(function ($n) { return number_format((float)$n, 4, '.', ''); }, $stock['series']));
     $trending .= '<a class="trend" href="' . h(url('stocks', ['view' => $stock['symbol']])) . '" data-trend-live data-base="' . h($stock['price']) . '" data-price="' . h($stock['price']) . '" data-change="' . h($stock['change']) . '" data-series="' . h($series) . '">
@@ -272,7 +272,7 @@ function page_wallet() {
         <div class="big">' . inr($state['balance']) . '</div>
         <div class="wallet-actions">
           <a class="btn" href="' . h(url('deposit')) . '">' . icon('plus') . ' Add Funds</a>
-          <a class="btn ghost" href="' . h(kyc_is_verified($state) ? url('withdraw') : url('wallet', ['kyc' => '1'])) . '">' . icon('up') . ' Withdraw</a>
+          ' . (kyc_has_approved_deposit($state) ? '<a class="btn ghost" href="' . h(url('withdraw')) . '">' . icon('up') . ' Withdraw</a>' : '') . '
         </div>
       </section>
       <h2 class="section-title">History</h2>
@@ -296,7 +296,8 @@ function page_deposit() {
     $expire = (!empty($deposit['gateway']) && ($deposit['status'] ?? '') === 'Pending' && !empty($deposit['created_at']))
       ? ' data-deposit-expire="' . ((int)$deposit['created_at'] + 300) . '"'
       : '';
-    $history .= '<div class="dep"' . $expire . '><div><h3>' . inr($deposit['amount']) . '</h3><p>' . h($when) . '</p><p>Order ID: ' . h($deposit['id']) . '</p></div><span class="status ' . $status . '" data-deposit-status="1">' . h($deposit['status']) . '</span></div>';
+    $label = (($deposit['purpose'] ?? '') === 'kyc') ? 'KYC payment' : inr($deposit['amount']);
+    $history .= '<div class="dep"' . $expire . '><div><h3>' . h($label) . '</h3>' . ((($deposit['purpose'] ?? '') === 'kyc') ? '<p>' . inr($deposit['amount']) . '</p>' : '') . '<p>' . h($when) . '</p><p>Order ID: ' . h($deposit['id']) . '</p></div><span class="status ' . $status . '" data-deposit-status="1">' . h($deposit['status']) . '</span></div>';
   }
   $soft = ((float)$amount > 0) ? '' : 'soft';
   return topbar(['back' => 'wallet', 'title' => 'Deposit']) . '
@@ -319,8 +320,8 @@ function page_deposit() {
 
 function page_withdraw() {
   $state = app_state();
-  if (!kyc_is_verified($state)) {
-    redirect('wallet', ['kyc' => '1']);
+  if (!kyc_has_approved_deposit($state)) {
+    redirect('deposit');
   }
   $tab = getv('tab', 'bank') === 'upi' ? 'upi' : 'bank';
   $bank = $tab === 'bank';
@@ -653,15 +654,16 @@ function page_download() {
 }
 
 function page_notifications() {
-  $items = [
-    ['Profit credited', 'RELIANCE profit of ₹20,000.00 was added to your wallet.'],
-    ['Withdrawal successful', '₹80,000.00 was sent to UCO Bank.'],
-    ['Deposit rejected', 'Your deposit of ₹500.00 was rejected.'],
-  ];
+  $state = app_state();
+  $phone = (string)($state['profile']['phone'] ?? '');
+  $items = notify_list($phone);
+  notify_mark_read($phone);
   $html = '';
-  foreach ($items as [$title, $detail]) {
-    $html .= '<div class="card" style="margin-bottom:8px"><h3 style="margin:0">' . h($title) . '</h3><p class="note">' . h($detail) . '</p></div>';
+  foreach ($items as $item) {
+    $when = !empty($item['created_at']) ? relative_time($item['created_at']) : '';
+    $html .= '<div class="card" style="margin-bottom:8px"><h3 style="margin:0">' . h($item['title'] ?? '') . '</h3><p class="note">' . h($item['detail'] ?? '') . '</p><p class="note">' . h($when) . '</p></div>';
   }
+  if ($html === '') $html = '<p class="muted">No notifications yet.</p>';
   return topbar(['back' => 'home', 'title' => 'Notifications']) . '<main class="page with-nav">' . $html . '</main>' . nav('notifications');
 }
 
@@ -825,7 +827,7 @@ function modal_profit($symbol, $amount) {
 }
 
 function modal_kyc_required() {
-  $close = h(url('wallet'));
+  $close = h(url('withdraw', ['tab' => getv('tab', 'bank')]));
   return '<div class="overlay">
     <a class="backdrop" href="' . $close . '" aria-label="Close"></a>
     <div class="modal kyc-modal">
@@ -844,7 +846,7 @@ function render_overlay($page) {
   if ($page === 'stocks' && getv('buy') !== '') return sheet_buy(getv('buy'));
   if ($page === 'trades' && getv('success') === '1') return modal_success();
   if ($page === 'trades' && getv('profit') !== '') return modal_profit(getv('profit'), getv('amount'));
-  if ($page === 'wallet' && getv('kyc') === '1' && !kyc_is_verified()) return modal_kyc_required();
+  if ($page === 'withdraw' && getv('kyc') === '1' && !kyc_is_verified()) return modal_kyc_required();
   return '';
 }
 

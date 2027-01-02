@@ -37,6 +37,34 @@ function ticket_empty_store() {
 }
 
 function ticket_with_lock($callback) {
+  if (function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_TICKET_STORE')) {
+    $data = ticket_read();
+    $before = count($data['tickets'] ?? []);
+    $result = $callback($data);
+    if ($before > 0 && count($data['tickets'] ?? []) < $before) $data = ticket_read();
+    kv_set('tickets_meta', [
+      'admin_chat_id' => (string)($data['admin_chat_id'] ?? ''),
+      'bot_username' => (string)($data['bot_username'] ?? ''),
+      'last_update_id' => (int)($data['last_update_id'] ?? 0),
+      'last_poll_at' => (int)($data['last_poll_at'] ?? 0),
+      'last_webhook_at' => (int)($data['last_webhook_at'] ?? 0),
+      'webhook_url' => (string)($data['webhook_url'] ?? ''),
+    ]);
+    $stmt = db()->prepare('INSERT INTO tickets (id, phone, created_at, payload_json) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE phone = VALUES(phone), created_at = VALUES(created_at), payload_json = VALUES(payload_json)');
+    foreach (($data['tickets'] ?? []) as $id => $ticket) {
+      if (!is_array($ticket)) continue;
+      $stmt->execute([
+        (string)($ticket['id'] ?? $id),
+        (string)($ticket['phone'] ?? ''),
+        (int)($ticket['created_at'] ?? 0),
+        json_encode($ticket),
+      ]);
+    }
+    db_keep_named_json('tickets.json', $data, function ($store) {
+      return is_array($store['tickets'] ?? null) ? count($store['tickets']) : 0;
+    });
+    return $result;
+  }
   $path = ticket_store_path();
   $fp = fopen($path, 'c+');
   if (!$fp) return null;
@@ -60,6 +88,36 @@ function ticket_with_lock($callback) {
 }
 
 function ticket_read() {
+  if (function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_TICKET_STORE')) {
+    $data = ticket_empty_store();
+    $meta = kv_get('tickets_meta', []);
+    if (is_array($meta)) {
+      foreach ($meta as $key => $value) $data[$key] = $value;
+    }
+    $rows = db()->query('SELECT id, payload_json FROM tickets')->fetchAll();
+    foreach ($rows as $row) {
+      $ticket = json_decode((string)($row['payload_json'] ?? ''), true);
+      if (!is_array($ticket)) continue;
+      $data['tickets'][(string)$row['id']] = $ticket;
+    }
+    $json = db_read_json_file('tickets.json', ticket_empty_store());
+    if (is_array($json['tickets'] ?? null)) {
+      $insert = db()->prepare('INSERT IGNORE INTO tickets (id, phone, created_at, payload_json) VALUES (?, ?, ?, ?)');
+      foreach ($json['tickets'] as $id => $ticket) {
+        if (!is_array($ticket)) continue;
+        $tid = (string)($ticket['id'] ?? $id);
+        if ($tid === '' || isset($data['tickets'][$tid])) continue;
+        $insert->execute([
+          $tid,
+          (string)($ticket['phone'] ?? ''),
+          (int)($ticket['created_at'] ?? 0),
+          json_encode($ticket),
+        ]);
+        $data['tickets'][$tid] = $ticket;
+      }
+    }
+    return $data;
+  }
   $path = ticket_store_path();
   if (!is_file($path)) return ticket_empty_store();
   $data = json_decode((string)file_get_contents($path), true);

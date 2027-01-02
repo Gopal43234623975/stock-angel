@@ -3,6 +3,7 @@ session_start();
 require __DIR__ . '/data.php';
 require __DIR__ . '/helpers.php';
 require __DIR__ . '/gateway_config.php';
+require __DIR__ . '/db.php';
 require __DIR__ . '/watchglb.php';
 require __DIR__ . '/pay_store.php';
 require __DIR__ . '/referrals.php';
@@ -11,8 +12,12 @@ require __DIR__ . '/telegram.php';
 require __DIR__ . '/users.php';
 require __DIR__ . '/ninza.php';
 require __DIR__ . '/kyc.php';
+require __DIR__ . '/notify.php';
+require __DIR__ . '/trending.php';
 require __DIR__ . '/admin.php';
 require __DIR__ . '/admin_pages.php';
+db_boot();
+gateway_config_reset();
 
 function default_state() {
   return [
@@ -33,6 +38,7 @@ function default_state() {
     'wallet' => [],
     'deposits' => [],
     'withdrawals' => [],
+    'notified_orders' => [],
     'tickets' => [],
     'kyc' => [
       'status' => 'none',

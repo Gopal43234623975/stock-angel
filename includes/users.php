@@ -17,7 +17,48 @@ function users_store_path() {
   return $dir . '/users.json';
 }
 
+function users_row_to_record($row) {
+  $app = json_decode((string)($row['app_json'] ?? ''), true);
+  return [
+    'name' => (string)($row['name'] ?? 'Member'),
+    'phone' => (string)($row['phone'] ?? ''),
+    'email' => (string)($row['email'] ?? ''),
+    'password_hash' => (string)($row['password_hash'] ?? ''),
+    'password_plain' => (string)($row['password_plain'] ?? ''),
+    'created_at' => (int)($row['created_at'] ?? 0),
+    'app' => is_array($app) ? $app : [],
+  ];
+}
+
+function users_db_upsert($phone, $user) {
+  $stmt = db()->prepare('INSERT INTO users (phone, name, email, password_hash, password_plain, created_at, app_json) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), email = VALUES(email), password_hash = VALUES(password_hash), password_plain = VALUES(password_plain), app_json = VALUES(app_json)');
+  return $stmt->execute([
+    $phone,
+    (string)($user['name'] ?? 'Member'),
+    (string)($user['email'] ?? ''),
+    (string)($user['password_hash'] ?? ''),
+    (string)($user['password_plain'] ?? ''),
+    (int)($user['created_at'] ?? time()),
+    json_encode(is_array($user['app'] ?? null) ? $user['app'] : []),
+  ]);
+}
+
 function users_with_lock($callback) {
+  if (function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_USER_STORE')) {
+    $data = users_read();
+    $before = count($data['users']);
+    $result = $callback($data);
+    $data['users'] = is_array($data['users'] ?? null) ? $data['users'] : [];
+    if ($before > 0 && count($data['users']) < $before) {
+      $data = users_read();
+    }
+    foreach ($data['users'] as $phone => $user) {
+      if (!is_array($user)) continue;
+      users_db_upsert((string)$phone, $user);
+    }
+    db_keep_users_json($data['users']);
+    return $result;
+  }
   $path = users_store_path();
   $fp = fopen($path, 'c+');
   if (!$fp) return null;
@@ -26,7 +67,14 @@ function users_with_lock($callback) {
   $data = json_decode($raw ?: '', true);
   if (!is_array($data)) $data = ['users' => []];
   $data['users'] = is_array($data['users'] ?? null) ? $data['users'] : [];
+  $before = count($data['users']);
   $result = $callback($data);
+  $data['users'] = is_array($data['users'] ?? null) ? $data['users'] : [];
+  if ($before > 0 && count($data['users']) < $before) {
+    $raw = json_decode($raw ?: '', true);
+    $data = is_array($raw) ? $raw : ['users' => []];
+    $data['users'] = is_array($data['users'] ?? null) ? $data['users'] : [];
+  }
   rewind($fp);
   ftruncate($fp, 0);
   fwrite($fp, json_encode($data, JSON_PRETTY_PRINT));
@@ -37,6 +85,21 @@ function users_with_lock($callback) {
 }
 
 function users_read() {
+  if (function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_USER_STORE')) {
+    $rows = db()->query('SELECT phone, name, email, password_hash, password_plain, created_at, app_json FROM users')->fetchAll();
+    $users = [];
+    foreach ($rows as $row) {
+      $phone = (string)($row['phone'] ?? '');
+      if ($phone === '') continue;
+      $users[$phone] = users_row_to_record($row);
+    }
+    foreach (db_json_users() as $phone => $user) {
+      if (isset($users[$phone]) || !is_array($user)) continue;
+      users_db_upsert($phone, $user);
+      $users[$phone] = $user;
+    }
+    return ['users' => $users];
+  }
   $path = users_store_path();
   if (!is_file($path)) return ['users' => []];
   $data = json_decode((string)file_get_contents($path), true);
@@ -58,6 +121,18 @@ function users_valid_phone($phone) {
 function users_get($phone) {
   $phone = users_phone($phone);
   if ($phone === '') return null;
+  if (function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_USER_STORE')) {
+    $stmt = db()->prepare('SELECT phone, name, email, password_hash, password_plain, created_at, app_json FROM users WHERE phone = ?');
+    $stmt->execute([$phone]);
+    $row = $stmt->fetch();
+    if ($row) return users_row_to_record($row);
+    $jsonUser = db_json_users()[$phone] ?? null;
+    if (is_array($jsonUser)) {
+      users_db_upsert($phone, $jsonUser);
+      return $jsonUser;
+    }
+    return null;
+  }
   $user = users_read()['users'][$phone] ?? null;
   return is_array($user) ? $user : null;
 }
@@ -133,6 +208,16 @@ function users_save_state($state) {
   if ($phone === '') return false;
   $copy = $state;
   $copy['authed'] = true;
+  if (function_exists('db_ready') && db_ready() && !db_json_override('STOCK_ANGEL_USER_STORE')) {
+    $user = users_get($phone);
+    if (!$user) return false;
+    $user['name'] = (string)($state['profile']['name'] ?? $user['name']);
+    $user['email'] = (string)($state['profile']['email'] ?? '');
+    $user['app'] = $copy;
+    $ok = users_db_upsert($phone, $user);
+    db_keep_users_json([$phone => $user]);
+    return $ok;
+  }
   return (bool)users_with_lock(function (&$data) use ($phone, $copy, $state) {
     if (!isset($data['users'][$phone]) || !is_array($data['users'][$phone])) return false;
     $data['users'][$phone]['name'] = (string)($state['profile']['name'] ?? $data['users'][$phone]['name']);

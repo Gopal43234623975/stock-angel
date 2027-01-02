@@ -12,6 +12,12 @@ function admin_settings_path() {
 }
 
 function admin_settings_read() {
+  if (function_exists('db_ready') && db_ready()) {
+    $data = kv_get('admin_settings', []);
+    $json = db_read_json_file('admin_settings.json', []);
+    if ((!is_array($data) || !$data) && is_array($json) && $json) $data = $json;
+    return is_array($data) ? $data : [];
+  }
   $path = admin_settings_path();
   if (!is_file($path)) return [];
   $data = json_decode((string)file_get_contents($path), true);
@@ -19,6 +25,13 @@ function admin_settings_read() {
 }
 
 function admin_settings_write($data) {
+  if (function_exists('db_ready') && db_ready()) {
+    kv_set('admin_settings', $data);
+    db_keep_named_json('admin_settings.json', $data, function ($store) {
+      return is_array($store) ? count($store) : 0;
+    });
+    return;
+  }
   $path = admin_settings_path();
   file_put_contents($path, json_encode($data, JSON_PRETTY_PRINT), LOCK_EX);
 }
@@ -291,6 +304,7 @@ function admin_review_withdrawal($phone, $id, $approve) {
       if ((string)($row['id'] ?? '') !== (string)$id || ($row['status'] ?? '') !== 'Pending') continue;
       $row['status'] = $approve ? 'Successful' : 'Rejected';
       if (!$approve) $app['balance'] = (float)($app['balance'] ?? 0) + (float)($row['amount'] ?? 0);
+      notify_user($phone, $approve ? 'Withdrawal successful' : 'Withdrawal rejected', $approve ? (inr($row['amount'] ?? 0) . ' was sent to your payout method.') : (inr($row['amount'] ?? 0) . ' withdrawal was rejected and returned to wallet.'));
       $found = true;
       return $app;
     }
@@ -425,4 +439,57 @@ function admin_save_bot_token($kind, $token) {
   admin_settings_write($settings);
   gateway_config_reset();
   return true;
+}
+
+function admin_collect_kyc() {
+  $rows = [];
+  foreach (admin_all_users() as $user) {
+    if (!is_array($user)) continue;
+    $app = admin_user_app($user);
+    $kyc = kyc_record($app);
+    $status = kyc_status($app);
+    if ($status === 'none' && empty($kyc['submitted_at'])) continue;
+    $phone = (string)($user['phone'] ?? '');
+    $payStatus = '';
+    $orderRef = (string)($kyc['order_ref'] ?? '');
+    if ($orderRef !== '') {
+      $order = pay_store_get($orderRef);
+      if (is_array($order)) $payStatus = pay_order_display_status($order);
+    }
+    $rows[] = [
+      'phone' => $phone,
+      'name' => (string)(($kyc['name'] ?? '') !== '' ? $kyc['name'] : ($user['name'] ?? 'Member')),
+      'email' => (string)($kyc['email'] ?? ''),
+      'status' => $status,
+      'pay_status' => $payStatus,
+      'order_ref' => $orderRef,
+      'selfies' => is_array($kyc['selfies'] ?? null) ? $kyc['selfies'] : [],
+      'submitted_at' => (int)($kyc['submitted_at'] ?? 0),
+    ];
+  }
+  usort($rows, function ($a, $b) {
+    return ((int)$b['submitted_at']) <=> ((int)$a['submitted_at']);
+  });
+  return $rows;
+}
+
+function admin_review_kyc($phone, $approve) {
+  $phone = users_phone($phone);
+  if ($phone === '' || !users_get($phone)) return false;
+  $ok = admin_update_user_app($phone, function ($app) use ($approve) {
+    $kyc = kyc_record($app);
+    if ($approve) {
+      $kyc['status'] = 'verified';
+      $kyc['verified_at'] = time();
+    } else {
+      $kyc['status'] = 'none';
+      $kyc['verified_at'] = 0;
+    }
+    $app['kyc'] = $kyc;
+    return $app;
+  });
+  if ($ok) {
+    notify_user($phone, $approve ? 'KYC verified' : 'KYC rejected', $approve ? 'Your KYC is approved. You can withdraw now.' : 'Your KYC was rejected. Please submit again.');
+  }
+  return $ok;
 }

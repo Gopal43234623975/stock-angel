@@ -7,6 +7,7 @@ function admin_menu_items() {
     'add' => 'Add user',
     'deposits' => 'Deposits',
     'withdrawals' => 'Withdrawals',
+    'kyc' => 'KYC requests',
     'trades' => 'Trades',
     'support_bot' => 'Support bot',
     'deposit_bot' => 'Deposit bot',
@@ -179,6 +180,38 @@ function admin_withdrawals_view() {
   return $html;
 }
 
+function admin_kyc_view() {
+  $html = '<h1 class="page-title">KYC requests</h1><p class="page-sub">Paid KYC is verified automatically. Pending requests can be approved or rejected.</p>' . admin_search_form('kyc');
+  $rows = admin_collect_kyc();
+  if (!$rows) return $html . '<p class="admin-empty">' . (admin_search_query() !== '' ? 'No KYC request found for this number' : 'No KYC requests yet') . '</p>';
+  $shown = 0;
+  foreach ($rows as $row) {
+    if (!admin_phone_matches($row['phone'] ?? '')) continue;
+    $shown++;
+    $status = (string)($row['status'] ?? 'none');
+    $label = $status === 'verified' ? 'Approved' : ($status === 'pending' ? 'Pending' : 'Rejected');
+    $html .= '<div class="card admin-detail"><div class="admin-kv"><span>User</span><b>' . h($row['name']) . ' · ' . h($row['phone']) . '</b></div>
+      <div class="admin-kv"><span>Email</span><b>' . h($row['email'] !== '' ? $row['email'] : '—') . '</b></div>
+      <div class="admin-kv"><span>KYC</span><b>' . h($label) . '</b></div>
+      <div class="admin-kv"><span>Payment</span><b>' . h($row['pay_status'] !== '' ? $row['pay_status'] : 'Not started') . '</b></div>
+      <div class="admin-kv"><span>Order ID</span><b>' . h($row['order_ref'] !== '' ? $row['order_ref'] : '—') . '</b></div>
+      <div class="admin-kv"><span>Submitted</span><b>' . h(admin_when($row['submitted_at'])) . '</b></div>';
+    foreach (($row['selfies'] ?? []) as $i => $file) {
+      if (kyc_shot_path($file) === '') continue;
+      $html .= '<img src="' . h(url('kycshot', ['phone' => $row['phone'], 'n' => $i])) . '" alt="Selfie" style="width:88px;height:88px;object-fit:cover;border-radius:12px;margin:8px 8px 0 0" />';
+    }
+    if ($status === 'pending') {
+      $html .= '<div class="admin-actions" style="margin-top:12px">
+        <form method="post" action="index.php"><input type="hidden" name="action" value="admin_kyc" /><input type="hidden" name="phone" value="' . h($row['phone']) . '" /><input type="hidden" name="decision" value="approve" /><button class="btn small" type="submit">Approve</button></form>
+        <form method="post" action="index.php"><input type="hidden" name="action" value="admin_kyc" /><input type="hidden" name="phone" value="' . h($row['phone']) . '" /><input type="hidden" name="decision" value="reject" /><button class="btn small ghost" type="submit">Reject</button></form>
+      </div>';
+    }
+    $html .= '</div>';
+  }
+  if ($shown === 0) $html .= '<p class="admin-empty">No KYC request found for this number</p>';
+  return $html;
+}
+
 function admin_trades_view() {
   $html = '<h1 class="page-title">Running trades</h1>' . admin_search_form('trades');
   $rows = admin_collect_running_trades();
@@ -241,6 +274,7 @@ function admin_page() {
     'add' => admin_add_user_view(),
     'deposits' => admin_deposits_view(),
     'withdrawals' => admin_withdrawals_view(),
+    'kyc' => admin_kyc_view(),
     'trades' => admin_trades_view(),
     'support_bot' => admin_bot_view('support'),
     'deposit_bot' => admin_bot_view('deposit'),
@@ -249,7 +283,7 @@ function admin_page() {
   if ($menuOpen) {
     $menu = '<div class="admin-menu">';
     foreach (admin_menu_items() as $item => $label) {
-      $keepSearch = in_array($item, ['users', 'deposits', 'withdrawals', 'trades'], true) ? admin_search_query() : '';
+      $keepSearch = in_array($item, ['users', 'deposits', 'withdrawals', 'kyc', 'trades'], true) ? admin_search_query() : '';
       $menu .= '<a href="' . h(url('admin', ['view' => $item, 'q' => $keepSearch])) . '">' . h($label) . '</a>';
     }
     $menu .= '<a href="' . h(url('home')) . '">Back to app</a>
